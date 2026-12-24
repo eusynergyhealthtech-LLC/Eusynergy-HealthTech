@@ -1,6 +1,6 @@
 # Guía de Publicación · EuSynergy HealthTech PWA (GitHub Pages y APK)
 
-Esta carpeta (`pwa-dist/`) contiene la **PWA real desacoplada** de **EuSynergy HealthTech** (`2026.12.23-pwa5`):
+Esta carpeta (`pwa-dist/`) contiene la **PWA real desacoplada** de **EuSynergy HealthTech** (`2026.12.23-pwa6`):
 - **Cero banner** de «Un usuario de Google Apps Script creó esta aplicación».
 - **Cero barra de navegador** al abrirla instalada en Android o iOS (`display: standalone`).
 - **Ícono oficial limpio** de EuSynergy HealthTech sin el sello pequeño de Microsoft Edge/Chrome.
