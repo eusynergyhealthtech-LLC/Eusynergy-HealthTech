@@ -1,9 +1,18 @@
 <!DOCTYPE html>
-<html lang="es" class="h-full">
+<html lang="es" class="h-full" data-eus-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" id="eus-color-scheme" content="light dark">
+<script>
+(function(){
+  try {
+    var t = localStorage.getItem('eus_theme_v1');
+    var tema = (t === 'dark' || t === 'light') ? t : 'light';
+    document.documentElement.setAttribute('data-eus-theme', tema);
+  } catch (e) {}
+})();
+</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -27,7 +36,7 @@
   }
 
   var API_URL = 'https://script.google.com/macros/s/AKfycbyEDVlpmOXghNZ8WCeFWhFb7IcHfrxy206El72Pjq7ICAgV3AGo4LPfUiD9fPUeuYYMtQ/exec';
-  var PWA_VER = '2026.12.17-pwa1';
+  var PWA_VER = '2026.12.23-pwa4';
   window.EUSYNERGY_PWA = { activo: true, version: PWA_VER, apiUrl: API_URL };
 
   if (window.google && window.google.script && window.google.script.run) return;
@@ -283,12 +292,620 @@ if (window.tailwind) {
 @media print {
   html, body, #app { background: #fff !important; color: #000 !important; height: auto !important; }
   html { color-scheme: light !important; }   /* evita márgenes oscuros en el PDF cuando se imprimen fondos */
-  #pantalla-login, #app > header, #menu-lateral, #barra-paciente-global, #modal-calibrador-equipos { display: none !important; }
+  #pantalla-login, #app > header, #menu-lateral, #nav-movil-eus, #drawer-mas-eus, #barra-paciente-global, #modal-calibrador-equipos { display: none !important; }
   #contenedor-modulo { padding: 0 !important; margin: 0 !important; background: #fff !important; color: #000 !important; border-radius: 0 !important; box-shadow: none !important; min-height: 0 !important; }
   [data-tema="oscuro"] > * { animation: none !important; }
   /* Red de seguridad para módulos con tema oscuro: en papel todo sale negro sobre blanco aunque a un elemento le falte su variante print:
      (evita texto claro sobre fondo blanco = página "vacía"). Para conservar un color al imprimir, añade la clase eus-print-keep al elemento. */
   [data-tema="oscuro"] *:not(.eus-print-keep):not(.eus-print-keep *) { color: #000 !important; background: transparent !important; box-shadow: none !important; text-shadow: none !important; }
+}
+</style>
+
+<!-- ============================================================================================
+     MOTOR EDITORIAL CLARO / NOCHE + NAVEGACIÓN MÓVIL INFERIOR Y SIDEBAR AGRUPADO (V2.5)
+     - Claro Editorial Ejecutivo por defecto (#F4F6F9 lienzo · #FFFFFF tarjetas · #0F172A topbar)
+     - Botón Día/Noche 1-toque en barra superior y login (persistido en localStorage 'eus_theme_v1')
+     - 100 % aislado bajo @media screen (cero impacto en @media print, PDFs ni recibos térmicos)
+     - Protege zonas oscuras nativas: cámara EMS (#ems-modal) y Mapa Anatómico (.lienzo-anatomico)
+     ============================================================================================ -->
+<style id="eus-tema-editorial">
+/* ---------- Navegación agrupada en escritorio + Barra inferior fija en móvil (<900px) ---------- */
+.eus-nav-grp {
+  padding: 10px 10px 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+  user-select: none;
+}
+.eus-nav-grp:first-child { padding-top: 2px; }
+#nav-movil-eus {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 42;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 2px;
+  padding: 4px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: rgba(11, 18, 33, 0.96);
+  border-top: 1px solid #1e293b;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+@media (min-width: 900px) {
+  #nav-movil-eus { display: none !important; }
+}
+#nav-movil-eus button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 50px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+#nav-movil-eus button .nm-ico { font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+#nav-movil-eus button .nm-ico svg { width: 19px; height: 19px; }
+#nav-movil-eus button .nm-lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#nav-movil-eus button.activo { color: #38bdf8; background: rgba(2, 132, 199, 0.14); }
+
+/* Cajón «Más» (móvil) */
+#drawer-mas-eus {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(2, 6, 23, 0.62);
+  backdrop-filter: blur(3px);
+}
+#drawer-mas-eus.abierto { display: flex; }
+#drawer-mas-eus .dm-hoja {
+  width: 100%;
+  max-width: 560px;
+  max-height: 84vh;
+  overflow-y: auto;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 22px 22px 0 0;
+  border: 1px solid #1e293b;
+  padding: 12px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -16px 44px rgba(0, 0, 0, 0.55);
+}
+#drawer-mas-eus .dm-barra { width: 38px; height: 4px; border-radius: 99px; background: #475569; margin: 0 auto 12px; }
+#drawer-mas-eus .dm-sec-tit {
+  margin: 12px 2px 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+#drawer-mas-eus .dm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#drawer-mas-eus .dm-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 9px 11px;
+  border: 1px solid #1e293b;
+  border-radius: 13px;
+  background: #111827;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+#drawer-mas-eus .dm-item.activo { border-color: #0284c7; background: rgba(2, 132, 199, 0.18); color: #ffffff; }
+#drawer-mas-eus .dm-item svg { width: 17px; height: 17px; flex: none; color: #38bdf8; }
+
+@media (max-width: 899px) {
+  #toast-cita-agendada, #toast-nuevo-paciente { bottom: 4.9rem !important; }
+}
+
+/* ==================== TEMA CLARO EDITORIAL EJECUTIVO (por defecto) ==================== */
+@media screen {
+  html[data-eus-theme="light"] {
+    color-scheme: light;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+  html[data-eus-theme="light"],
+  html[data-eus-theme="light"] body,
+  html[data-eus-theme="light"] #app,
+  html[data-eus-theme="light"] #overlay-verificando-sesion {
+    background: #F4F6F9 !important;
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #overlay-verificando-sesion .eus-wordmark { color: #0F172A !important; }
+  html[data-eus-theme="light"] #overlay-verificando-sesion p { color: #475569 !important; }
+
+  /* Login Claro Editorial */
+  html[data-eus-theme="light"] #pantalla-login {
+    background: radial-gradient(52rem 30rem at 50% -10%, rgba(2, 132, 199, 0.13), transparent 70%),
+                radial-gradient(38rem 26rem at 100% 100%, rgba(14, 116, 144, 0.10), transparent 70%),
+                #F4F6F9 !important;
+  }
+  html[data-eus-theme="light"] #form-login {
+    background: #FFFFFF !important;
+    border-top: 3px solid #0284C7 !important;
+    box-shadow: 0 22px 54px rgba(15, 23, 42, 0.10), 0 0 0 1px #E2E8F0 !important;
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #form-login .eus-wordmark { color: #0F172A !important; }
+  html[data-eus-theme="light"] #form-login p { color: #64748B !important; }
+  html[data-eus-theme="light"] #form-login label { color: #334155 !important; }
+  html[data-eus-theme="light"] #form-login input {
+    background: #F8FAFC !important;
+    color: #0F172A !important;
+    box-shadow: inset 0 0 0 1px #CBD5E1 !important;
+  }
+  html[data-eus-theme="light"] #form-login input:focus {
+    background: #FFFFFF !important;
+    box-shadow: inset 0 0 0 2px #0284C7 !important;
+  }
+  html[data-eus-theme="light"] #form-login input:-webkit-autofill {
+    -webkit-text-fill-color: #0F172A !important;
+    caret-color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #form-login .border-slate-800\/90 { border-color: #E2E8F0 !important; }
+  html[data-eus-theme="light"] #btn-tema-login {
+    background: #F1F5F9 !important;
+    border-color: #CBD5E1 !important;
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #login-msg {
+    background: #FEF2F2 !important;
+    color: #B91C1C !important;
+    box-shadow: inset 0 0 0 1px #FECACA !important;
+  }
+  html[data-eus-theme="light"] #btn-pwa-instalar-login {
+    background: #EFF6FF !important;
+    color: #0369A1 !important;
+    border-color: #BAE6FD !important;
+  }
+  html[data-eus-theme="light"] #pwa-tip-ios {
+    background: #F1F5F9 !important;
+    color: #475569 !important;
+  }
+
+  /* Header Ejecutivo (#0F172A conservado en ambos temas como firma visual del ecosistema) */
+  html[data-eus-theme="light"] #app > header.barra-sup {
+    background: #0F172A !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+    color: #F8FAFC !important;
+  }
+
+  /* Sidebar escritorio Claro Editorial */
+  html[data-eus-theme="light"] #menu-lateral {
+    background: #FFFFFF !important;
+    border-color: #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #menu-lateral > button {
+    color: #475569 !important;
+  }
+  html[data-eus-theme="light"] #menu-lateral > button:hover {
+    background: #F1F5F9 !important;
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #menu-lateral > button.activo {
+    background: #E0F2FE !important;
+    color: #0369A1 !important;
+    box-shadow: inset 0 0 0 1px #BAE6FD !important;
+  }
+
+  /* Barra móvil inferior + Cajón Más en Claro */
+  html[data-eus-theme="light"] #nav-movil-eus {
+    background: rgba(255, 255, 255, 0.96) !important;
+    border-top-color: #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #nav-movil-eus button { color: #64748B !important; }
+  html[data-eus-theme="light"] #nav-movil-eus button.activo { color: #0284C7 !important; background: #EFF6FF !important; }
+  html[data-eus-theme="light"] #drawer-mas-eus .dm-hoja {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border-color: #E2E8F0 !important;
+    box-shadow: 0 -14px 40px rgba(15, 23, 42, 0.16) !important;
+  }
+  html[data-eus-theme="light"] #drawer-mas-eus .dm-barra { background: #CBD5E1 !important; }
+  html[data-eus-theme="light"] #drawer-mas-eus .dm-sec-tit { color: #64748B !important; }
+  html[data-eus-theme="light"] #drawer-mas-eus .dm-item {
+    background: #F8FAFC !important;
+    border-color: #E2E8F0 !important;
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #drawer-mas-eus .dm-item.activo {
+    background: #E0F2FE !important;
+    border-color: #0284C7 !important;
+    color: #0369A1 !important;
+  }
+  html[data-eus-theme="light"] #drawer-mas-eus .dm-item svg { color: #0284C7 !important; }
+
+  /* Barra de paciente activo + Banner actualización + Buscador autocomplete + Modal Calibrador */
+  html[data-eus-theme="light"] #barra-paciente-global {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border-bottom: 2px solid #0284C7 !important;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), inset 0 0 0 1px #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #barra-paciente-global #bpg-nombre { color: #0F172A !important; }
+  html[data-eus-theme="light"] #barra-paciente-global #bpg-cedula { color: #64748B !important; }
+  html[data-eus-theme="light"] #barra-paciente-global #bpg-ficha {
+    background: #F1F5F9 !important; color: #0369A1 !important; box-shadow: inset 0 0 0 1px #CBD5E1 !important;
+  }
+  html[data-eus-theme="light"] #barra-paciente-global #bpg-informe {
+    background: #ECFDF5 !important; color: #047857 !important; box-shadow: inset 0 0 0 1px #A7F3D0 !important;
+  }
+  html[data-eus-theme="light"] #barra-paciente-global #bpg-liberar {
+    background: #FEF2F2 !important; color: #DC2626 !important; box-shadow: inset 0 0 0 1px #FECACA !important;
+  }
+  html[data-eus-theme="light"] #banner-actualizacion-app {
+    background: #FFFBEB !important; border-color: #FDE68A !important; color: #92400E !important;
+  }
+  html[data-eus-theme="light"] .eus-bp-lista {
+    background: #FFFFFF !important; color: #0F172A !important; border-color: #CBD5E1 !important;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16) !important;
+  }
+  html[data-eus-theme="light"] .eus-bp-item { color: #0F172A !important; }
+  html[data-eus-theme="light"] .eus-bp-item:hover,
+  html[data-eus-theme="light"] .eus-bp-item.activo { background: #E0F2FE !important; border-left-color: #0284C7 !important; }
+  html[data-eus-theme="light"] .eus-bp-nom { color: #0F172A !important; }
+  html[data-eus-theme="light"] .eus-bp-meta,
+  html[data-eus-theme="light"] .eus-bp-msg,
+  html[data-eus-theme="light"] .eus-bp-pie { color: #64748B !important; border-color: #E2E8F0 !important; }
+  html[data-eus-theme="light"] .eus-bp-ced { color: #0369A1 !important; }
+
+  html[data-eus-theme="light"] #modal-calibrador-equipos { background: rgba(15, 23, 42, 0.50) !important; }
+  html[data-eus-theme="light"] #modal-calibrador-equipos .cal-caja {
+    background: #FFFFFF !important; color: #0F172A !important;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22), inset 0 0 0 1px #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #modal-calibrador-equipos h2,
+  html[data-eus-theme="light"] #modal-calibrador-equipos strong { color: #0F172A !important; }
+  html[data-eus-theme="light"] #modal-calibrador-equipos p,
+  html[data-eus-theme="light"] #modal-calibrador-equipos .text-slate-400 { color: #64748B !important; }
+  html[data-eus-theme="light"] #modal-calibrador-equipos .cal-item {
+    background: #F8FAFC !important; box-shadow: inset 0 0 0 1px #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #modal-calibrador-equipos button:not(#cal-eq-guardar) {
+    background: #F1F5F9 !important; color: #1E293B !important; box-shadow: inset 0 0 0 1px #CBD5E1 !important;
+  }
+  html[data-eus-theme="light"] #modal-calibrador-equipos .border-slate-800 { border-color: #E2E8F0 !important; }
+
+  /* ==================== CONTENEDOR DE MÓDULOS: FAMILIA A (TAILWIND OSCURO -> CLARO) ==================== */
+  html[data-eus-theme="light"] #contenedor-modulo,
+  html[data-eus-theme="light"] #contenedor-modulo[data-tema="oscuro"] {
+    color: #0F172A !important;
+    color-scheme: light !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo > div[class*="-contenedor"],
+  html[data-eus-theme="light"] #contenedor-modulo #wrapper-ingreso {
+    background: transparent !important;
+    color: #0F172A !important;
+  }
+
+  /* Tarjetas y superficies Tailwind oscuras -> Blanco puro / Perla suave (excluyendo backdrops y cámara EMS) */
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-slate-900, .bg-slate-900\/90, .bg-slate-900\/80, .bg-slate-900\/70, .bg-slate-900\/60, .bg-slate-900\/40, .bg-\[\#0B1221\], .bg-\[\#0F172A\]):not(.fixed):not(#ems-modal):not(#ems-modal *) {
+    background-color: #FFFFFF !important;
+    background-image: none !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.045), inset 0 0 0 1px #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-slate-950, .bg-slate-950\/80, .bg-slate-950\/75, .bg-slate-950\/70, .bg-slate-950\/60, .bg-slate-950\/50):not(.fixed):not([class*="-contenedor"]):not(#ems-modal):not(#ems-modal *) {
+    background-color: #F8FAFC !important;
+    background-image: none !important;
+    box-shadow: inset 0 0 0 1px #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-slate-800, .bg-slate-800\/90, .bg-slate-800\/80, .bg-slate-800\/70, .bg-slate-800\/60):not(#ems-modal):not(#ems-modal *) {
+    background-color: #F1F5F9 !important;
+    color: #1E293B !important;
+    box-shadow: inset 0 0 0 1px #CBD5E1 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-slate-800, .bg-slate-800\/90, .bg-slate-800\/80, .bg-slate-800\/70, .bg-slate-800\/60):hover:not(#ems-modal):not(#ems-modal *) {
+    background-color: #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is([class*="to-slate-900"], [class*="via-\[\#0B1221\]"], [class*="to-\[\#0B1221\]"]):not(#ems-modal):not(#ems-modal *) {
+    background-image: none !important;
+    background-color: #FFFFFF !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), inset 0 0 0 1px #E2E8F0 !important;
+  }
+  /* Backdrops de modales internos en Claro */
+  html[data-eus-theme="light"] #contenedor-modulo .fixed.inset-0:not(#ems-modal):not(.tb-win) {
+    background-color: rgba(15, 23, 42, 0.50) !important;
+  }
+  /* Superficies semánticas suaves en Claro */
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-sky-500\/15, .bg-sky-500\/10, .bg-sky-400\/10, .bg-sky-400\/15, .bg-sky-500\/20, .bg-sky-950\/40, .bg-sky-950\/50) {
+    background-color: #EFF6FF !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-emerald-500\/15, .bg-emerald-500\/10, .bg-emerald-500\/20, .bg-emerald-400\/10, .bg-emerald-400\/15, .bg-emerald-950\/35, .bg-emerald-600\/25, .bg-emerald-500\/5) {
+    background-color: #ECFDF5 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-amber-500\/15, .bg-amber-500\/12, .bg-amber-500\/10, .bg-amber-500\/20, .bg-amber-500\/25, .bg-amber-400\/15, .bg-amber-400\/10, .bg-amber-400\/5) {
+    background-color: #FFFBEB !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-rose-500\/15, .bg-rose-500\/12, .bg-rose-500\/10, .bg-rose-500\/20, .bg-rose-500\/25, .bg-rose-400\/10, .bg-rose-950\/35) {
+    background-color: #FEF2F2 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-indigo-500\/15, .bg-indigo-500\/10, .bg-indigo-500\/20, .bg-indigo-400\/15) {
+    background-color: #EEF2FF !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-teal-500\/15, .bg-teal-500\/10, .bg-teal-950\/50) {
+    background-color: #F0FDFA !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-orange-500\/10, .bg-orange-500\/15) {
+    background-color: #FFF7ED !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.bg-violet-400\/10, .bg-purple-500\/15) {
+    background-color: #F5F3FF !important;
+  }
+
+  /* Textos y bordes Tailwind oscuros -> Alto contraste sobre blanco (respetando botones vibrantes) */
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-slate-50, .text-slate-100, .text-slate-200):not(#ems-modal *):not(.bg-gradient-to-r):not(.bg-gradient-to-r *) {
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .text-white:not(#ems-modal *):not([class*="from-[#0E7490]"]):not([class*="from-[#0E7490]"] *):not(.bg-sky-600):not(.bg-sky-700):not(.bg-emerald-600):not(.bg-rose-600):not(.bg-indigo-600):not(.badge-consulta):not(.ems-btn-abrir):not(.tb-btn):not(.tb-win-listo):not(.pos-modo-btn.activo):not(.wa-btn-verde):not(.wa-chip.activo):not(.rep-btn-ok) {
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .text-slate-300:not(#ems-modal *):not(.bg-gradient-to-r *) { color: #334155 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-slate-400, .text-slate-500):not(#ems-modal *):not(.bg-gradient-to-r *) { color: #64748B !important; }
+
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-sky-200, .text-sky-200\/80, .text-sky-300, .text-sky-300\/90, .text-sky-400):not(#ems-modal *):not(.bg-gradient-to-r *) { color: #0369A1 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-emerald-200, .text-emerald-200\/80, .text-emerald-200\/90, .text-emerald-300, .text-emerald-400):not(#ems-modal *) { color: #047857 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-amber-200, .text-amber-200\/80, .text-amber-300, .text-amber-300\/90, .text-amber-400):not(#ems-modal *) { color: #B45309 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-rose-200, .text-rose-200\/80, .text-rose-200\/90, .text-rose-300, .text-rose-300\/90, .text-rose-400):not(#ems-modal *) { color: #BE123C !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-indigo-200, .text-indigo-200\/80, .text-indigo-300, .text-indigo-400):not(#ems-modal *) { color: #4338CA !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-cyan-200, .text-cyan-300, .text-cyan-400):not(#ems-modal *) { color: #0E7490 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-teal-200, .text-teal-300, .text-teal-400):not(#ems-modal *) { color: #0F766E !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-orange-200, .text-orange-300):not(#ems-modal *) { color: #C2410C !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.text-violet-200, .text-violet-300):not(#ems-modal *) { color: #6D28D9 !important; }
+
+  html[data-eus-theme="light"] #contenedor-modulo :is(.border-slate-800, .border-slate-800\/80, .border-slate-800\/70, .border-slate-700, .border-slate-700\/80) {
+    border-color: #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(.divide-slate-800\/70, .divide-slate-800\/80) > :not([hidden]) ~ :not([hidden]) {
+    border-color: #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not(#ems-modal *):not(.rep-hoja *) {
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+    border-color: #CBD5E1 !important;
+    color-scheme: light !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo select option {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(input, textarea)::placeholder {
+    color: #94A3B8 !important;
+  }
+
+  /* ==================== FAMILIA B: MÓDULOS CON CSS SCOPED -> CLARO EDITORIAL ==================== */
+  /* Tarjetas principales de todos los módulos con CSS propio */
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-tarjeta, .st-modal-caja, .al-tarjeta, .al-kpi, .pf-tarjeta, .sa-tarjeta, .sa-modal-caja,
+    .sa-clinica, .wa-tarjeta, .wa-kpi, .ing-acc-item, .rep-barra, .rep-hoja,
+    .tarjeta-eval, .banner-paciente, .bloque-cierre-eval, #bloque-v21 .tb-barra, #bloque-v21 .tb-card,
+    .tb-art, #bloque-gesto-erv, #bloque-gesto-erv .erv-modal-caja, .tb-win > .tb-win-cab, .tb-win > .tb-win-cuerpo
+  ) {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border-color: #E2E8F0 !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.045) !important;
+  }
+
+  /* Cajas secundarias, filas internas, inputs y tabs inactivos */
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-acceso-box pre, .st-img-box, .pf-img-box, .sa-entrega pre, .wa-fila, .wa-seg-group,
+    .wa-lead-vinc-box, .ing-exam, #barra-guardado-ingreso, .rep-sec, .caja-indices,
+    .tb-exc, .tb-lado-override, #bloque-gesto-erv .erv-sec, #bloque-gesto-erv .erv-hud,
+    #bloque-gesto-erv .erv-tira figure, details.ems-grupo, .pos-met-pill, .pos-srv-btn
+  ) {
+    background: #F8FAFC !important;
+    color: #0F172A !important;
+    border-color: #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .pos-srv-btn {
+    background: #FFFFFF !important;
+    border-color: #CBD5E1 !important;
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .pos-srv-btn:hover,
+  html[data-eus-theme="light"] #contenedor-modulo .pos-srv-btn.selected {
+    background: #EFF6FF !important;
+    border-color: #0284C7 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .pos-met-pill.activo {
+    background: #ECFDF5 !important;
+    border-color: #059669 !important;
+    color: #047857 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo #ing-web-panel {
+    background: #EFF6FF !important;
+    border-color: #BAE6FD !important;
+    color: #0F172A !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo #ing-web-panel b { color: #0369A1 !important; }
+
+  /* Botones secundarios, tabs y pills en Claro */
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-btn-gris, .st-btn-toggle, .al-btn-gris, .al-acc button, .al-tab, .pf-btn-sec,
+    .sa-btn-gris, .wa-btn-gris, .wa-btn-sm, .wa-tab, .wa-tab-cnt, .wa-chip, .wa-chip-mkt,
+    .wa-chip-lead, .wa-seg, .wa-estado, .wa-rank-num, .rep-btn-sec, .rep-chip,
+    .pos-nav-btn, .pos-modo-btn, .fin-tab, .inv-tab, .hom-seg,
+    #bloque-v21 .tb-modo, #bloque-v21 .tb-switch, .tb-btn, .tb-win-volver, .tb-chip,
+    .btn-secundario-ev, .btn-pdf, .ctrl-ev-btn, #bloque-gesto-erv .erv-btn, #bloque-gesto-erv .erv-fase,
+    #bloque-gesto-erv .erv-estado, #bloque-gesto-erv .erv-tira .erv-mini, #v21-rts,
+    #ing-mapa-protegido .ing-gen-btn, #ing-mapa-protegido .tab-vista, #ing-mapa-protegido .btn-limpiar-mapa
+  ) {
+    background: #F1F5F9 !important;
+    color: #334155 !important;
+    border-color: #CBD5E1 !important;
+    box-shadow: inset 0 0 0 1px #CBD5E1 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .fin-tab.activa, .inv-tab.activa, .al-tab.activa, .hom-seg.activa, .wa-seg.activo
+  ) {
+    background: #0F172A !important;
+    color: #FFFFFF !important;
+    border-color: #0F172A !important;
+    box-shadow: none !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .wa-tab.activa {
+    background: #059669 !important; color: #FFFFFF !important; border-color: #059669 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .pos-nav-btn.activa,
+  html[data-eus-theme="light"] #contenedor-modulo .pos-modo-btn.activo {
+    background: linear-gradient(90deg, #0E7490, #0284C7) !important;
+    color: #FFFFFF !important;
+    box-shadow: none !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .ag-hub-card.activo {
+    background: #E0F2FE !important;
+    box-shadow: inset 0 0 0 2px #0284C7 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .ag-hub-card.activo .ag-hub-badge {
+    background: #0284C7 !important; color: #FFFFFF !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo .ag-chip.activo {
+    background: #0284C7 !important; color: #FFFFFF !important; box-shadow: none !important;
+  }
+
+  /* Botones activos/primarios de módulos scoped -> preservar contraste alto */
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-btn-azul, .al-btn-azul, .pf-btn, .sa-btn-azul, .rep-btn-prim, .btn-guardar-ev
+  ) {
+    background: linear-gradient(90deg, #0E7490, #0284C7) !important;
+    color: #FFFFFF !important;
+    border: 0 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .wa-chip.activo, .wa-chip-mkt.activo, .wa-btn-verde, .wa-btn-sm-ok, .wa-btn-enviar, .rep-btn-ok,
+    .tb-win-listo, .tb-btn.ok, #bloque-gesto-erv .erv-btn-ok
+  ) {
+    background: #059669 !important; color: #FFFFFF !important; border-color: #059669 !important; box-shadow: none !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .wa-chip-lead.activo, .tb-btn.prim, .tb-chip.on, #bloque-gesto-erv .erv-btn-primario,
+    #ing-mapa-protegido .ing-gen-btn.activo, #ing-mapa-protegido .tab-vista.activa
+  ) {
+    background: #0284C7 !important; color: #FFFFFF !important; border-color: #0284C7 !important; box-shadow: none !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-modo.activo { color: #FFFFFF !important; box-shadow: none !important; }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-modo[data-modo="RECOVERY"].activo { background: #0E7490 !important; border-color: #0E7490 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-modo[data-modo="AGUDA"].activo { background: #DC2626 !important; border-color: #DC2626 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-modo[data-modo="SUBAGUDA"].activo { background: #D97706 !important; border-color: #D97706 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-modo[data-modo="RENDIMIENTO"].activo { background: #059669 !important; border-color: #059669 !important; }
+
+  /* Títulos, labels, tablas y salidas de módulos scoped */
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-titulo, .al-titulo, .al-sub, .pf-titulo, .pf-dato b, .sa-titulo, .sa-sub, .sa-nombre,
+    .wa-titulo, .wa-nombre, .wa-kpi strong, .ing-acc-cab, .ing-exam-tit, .rep-pac-v, .rep-firma-nom,
+    #bloque-v21 .tb-card .tb-tit, .tb-win-cab h3, .tb-art > summary, .tb-tabla .mov
+  ) { color: #0F172A !important; border-color: #E2E8F0 !important; }
+
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-campo label, .st-tabla td, .al-campo label, .al-tabla td, .pf-campo label, .pf-ver,
+    .pf-img-box label, .sa-campo label, .sa-mods, .wa-lbl, .wa-check, .wa-tabla-vip td,
+    #barra-guardado-ingreso .ing-consent, .rep-lista, .rep-texto p, .rep-tabla td, .rep-firma-cargo,
+    .campo-ev label, #bloque-v21 .v21-chk label, #bloque-v21 summary, #bloque-v21 .tb-chk,
+    .tb-win .v21-chk label, .tb-ratios, #bloque-gesto-erv .erv-hud-s, #bloque-gesto-erv .erv-chk,
+    #bloque-gesto-erv .erv-tira figcaption, details.ems-grupo summary
+  ) { color: #1E293B !important; border-color: #E2E8F0 !important; }
+
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-ayuda, .st-tabla th, .st-vacio, .al-kpi small, .al-kpi span, .al-op, .al-nota-fila,
+    .al-tabla th, .al-vacio, .pf-dato span, .sa-sub span, .sa-ayuda, .sa-id, .sa-datos, .sa-vacio,
+    .wa-kpi small, .wa-kpi span, .wa-ayuda, .wa-sub, .wa-vacio, .wa-tabla-vip th,
+    .ing-acc-resumen, .ing-exam-tit small, .ing-exam-nota, #ing-mapa-protegido .ing-mapa-sub,
+    #ing-mapa-protegido .nota-vista, .rep-pac-k, .rep-firma-cred, #bloque-v21 .v21-tab th,
+    #bloque-v21 .tb-barra-t, #bloque-v21 .tb-modo-nota, #bloque-v21 .tb-card .tb-sub,
+    .tb-tabla th, .tb-radicular-niv .der, .bloque-cierre-cnt, .bloque-cierre-sub,
+    #bloque-gesto-erv h5, #bloque-gesto-erv label, .ems-estado
+  ) { color: #64748B !important; border-color: #E2E8F0 !important; }
+
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-tabla th, .al-tabla th, .wa-tabla-vip th, .rep-tabla th
+  ) { background: #F8FAFC !important; color: #475569 !important; border-color: #CBD5E1 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo .rep-tabla tbody tr:nth-child(even) td { background: #F8FAFC !important; }
+
+  /* Acentos legibles en módulos scoped */
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .al-kpi strong, .al-kpi-sky strong, .al-link, .al-num, .wa-kpi-sky strong, .wa-ayuda b, .wa-btn-restaurar,
+    #ing-mapa-protegido .ing-mapa-tit, .rep-sec-tit, .rep-firma-rol, #bloque-v21 h4, #bloque-v21 .v21-out,
+    #bloque-v21 .tb-zona > h4, #bloque-v21 .tb-card .tb-estado, .tb-win h4, .tb-win .v21-out,
+    .tb-tabla .fz-prev, .tb-resumen, .etiqueta-previa, #bloque-gesto-erv h4, #bloque-gesto-erv .erv-crono,
+    #bloque-gesto-erv .erv-fase b, .campo-ev input[readonly], #bloque-gesto-erv input[readonly]
+  ) { color: #0369A1 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .al-kpi-eme strong, .al-money, .wa-kpi-eme strong, .wa-ok, #bloque-v21 .tb-card.listo .tb-estado,
+    #bloque-gesto-erv .erv-hud-v, #bloque-gesto-erv .erv-fase.hecha small, .sa-entrega h4
+  ) { color: #047857 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 #v21-out-dx { color: #6D28D9 !important; }
+
+  /* Badges / cajas de estado en Claro */
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-on, .al-on, .al-conv-hi, .sa-b-ACTIVO, .wa-pill-rol, .wa-canal-wa, .wa-est-conv, .tb-caja.verde, .tb-exc.on, #v21-rts.f4
+  ) { background: #ECFDF5 !important; color: #047857 !important; border-color: #A7F3D0 !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-btn-clave, .st-tag-dir, .al-pill-admin, .wa-tag-ltv, .wa-est-nuevo, .wa-btn-sm-sky, .rep-chip-fase,
+    .tb-caja.azul, .tb-lado-strip, #ing-mapa-protegido .ing-mapa-lado, #v21-rts.f3
+  ) { background: #EFF6FF !important; color: #0369A1 !important; border-color: #BAE6FD !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-b-RECEPCION, .al-aviso, .al-chip, .sa-b-otro, .sa-aviso-btn, .wa-aviso, .tb-caja.amb, #v21-rts.f2, #bloque-gesto-erv .erv-aviso-amb
+  ) { background: #FFFBEB !important; color: #B45309 !important; border-color: #FDE68A !important; }
+  html[data-eus-theme="light"] #contenedor-modulo :is(
+    .st-msg.error, .st-btn-toggle.desactivar, .al-msg.error, .pf-msg.error, .pf-btn-del, .sa-msg.error,
+    .sa-b-SUSPENDIDO, .sa-peligro, .wa-kpi-ros strong, .wa-tag-90, .wa-tag-paq-urg, .rep-caja-alerta,
+    .tb-caja.rojo, .tb-banderas label, #v21-rts.f1, #bloque-gesto-erv .erv-aviso-rojo, #ing-mapa-protegido .chip-zona
+  ) { background: #FEF2F2 !important; color: #BE123C !important; border-color: #FECACA !important; }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-card.listo {
+    background: #F0FDF4 !important; border-color: #10B981 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-card.alerta,
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-card.alerta-bia {
+    background: #FEF2F2 !important; border-color: #EF4444 !important;
+  }
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-card.alerta .tb-estado,
+  html[data-eus-theme="light"] #contenedor-modulo #bloque-v21 .tb-card.alerta-bia .tb-estado { color: #BE123C !important; }
+
+  /* Ventana clínica .tb-win y SVG radar en Claro */
+  html[data-eus-theme="light"] .tb-win { background: #F4F6F9 !important; color: #0F172A !important; }
+  @media (min-width: 768px) {
+    html[data-eus-theme="light"] .tb-win { background: rgba(15, 23, 42, 0.55) !important; }
+  }
+  html[data-eus-theme="light"] #v21-radar .rd-ring { stroke: #E2E8F0 !important; }
+  html[data-eus-theme="light"] #v21-radar .rd-spoke { stroke: #CBD5E1 !important; }
+  html[data-eus-theme="light"] #v21-radar .rd-lbl { fill: #0F172A !important; }
+  html[data-eus-theme="light"] #v21-radar .rd-val { fill: #64748B !important; }
+  html[data-eus-theme="light"] #v21-radar .rd-cur { fill: rgba(2, 132, 199, 0.20) !important; stroke: #0284C7 !important; }
+  html[data-eus-theme="light"] #v21-radar .rd-dot { fill: #0284C7 !important; }
+
+  /* COMPONENTE PROTEGIDO: Mapa Anatómico conserva lienzo oscuro para sus láminas */
+  html[data-eus-theme="light"] #ing-mapa-protegido.ing-mapa-wrapper {
+    background: #FFFFFF !important; border-color: #E2E8F0 !important;
+  }
+  html[data-eus-theme="light"] #ing-mapa-protegido .lienzo-anatomico,
+  html[data-eus-theme="light"] #ing-mapa-protegido .rotulo-corr {
+    background: #050B16 !important; color: #FFFFFF !important;
+  }
+  /* Cámara MediaPipe EMS siempre permanece en modo oscuro de alto contraste */
+  html[data-eus-theme="light"] #ems-modal,
+  html[data-eus-theme="light"] #ems-galeria,
+  html[data-eus-theme="light"] #ems-video-ctrl {
+    background: #0B1220 !important; color: #F1F5F9 !important;
+  }
 }
 </style>
 </head>
@@ -309,7 +926,8 @@ if (window.tailwind) {
   <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-[radial-gradient(50rem_32rem_at_50%_-8%,rgba(2,132,199,.22),transparent_70%),radial-gradient(38rem_28rem_at_100%_100%,rgba(14,116,144,.16),transparent_70%)]"></div>
 
   <form class="login-tarjeta relative w-full max-w-sm animate-eus-in rounded-3xl bg-[#0B1221]/90 p-6 shadow-2xl shadow-black/60 ring-1 ring-[#0E7490]/35 backdrop-blur-xl sm:p-8" id="form-login" autocomplete="on">
-    <div class="mb-7 flex items-center gap-3.5 border-0 border-b border-solid border-slate-800/90 pb-5">
+    <button type="button" id="btn-tema-login" onclick="alternarTemaEus()" title="Cambiar entre modo Claro y Noche" aria-label="Cambiar entre modo Claro y Noche" class="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-solid border-slate-700/60 bg-slate-800/70 text-sm text-slate-200 transition hover:brightness-110">🌙</button>
+    <div class="mb-7 flex items-center gap-3.5 border-0 border-b border-solid border-slate-800/90 pb-5 pr-10">
       <span class="eus-logo-mark h-14 w-14" role="img" aria-label="Imagotipo EuSynergy HEALTH TECH"></span>
       <div class="min-w-0 leading-tight">
         <h1 class="eus-wordmark m-0 text-[24px] leading-none">EuSynergy</h1>
@@ -352,18 +970,19 @@ if (window.tailwind) {
     </div>
     <div class="usuario-caja flex flex-none items-center gap-2 sm:gap-3 text-xs text-slate-400">
       <button type="button" id="btn-busq-global-movil" style="display:none" onclick="alternarBusqGlobalMovil_()" title="Buscar paciente por nombre o cédula" aria-label="Buscar paciente por nombre o cédula" class="inline-flex h-10 w-10 items-center justify-center rounded-xl border-0 bg-slate-800/80 text-sm text-sky-300 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95 md:hidden">🔍</button>
-      <div class="quien text-right leading-tight">
-        <b id="quien-nombre" class="block max-w-[8rem] truncate font-semibold text-slate-100 sm:max-w-[16rem]"></b>
-        <span id="quien-rol" class="block truncate text-[11px] text-slate-500"></span>
+      <button type="button" id="btn-tema-eus" onclick="alternarTemaEus()" title="Cambiar entre modo Claro y Noche" aria-label="Cambiar entre modo Claro y Noche" class="inline-flex h-10 w-10 items-center justify-center rounded-xl border-0 bg-slate-800/80 text-sm text-slate-100 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95">🌙</button>
+      <div class="quien hidden text-right leading-tight sm:block">
+        <b id="quien-nombre" class="block max-w-[8rem] truncate font-semibold text-slate-100 sm:max-w-[14rem]"></b>
+        <span id="quien-rol" class="block truncate text-[11px] text-slate-400"></span>
       </div>
-      <button type="button" id="btn-calibrador-equipos" style="display:none" class="btn-equipos inline-flex h-10 items-center gap-1.5 rounded-xl border-0 bg-slate-800/80 px-3 text-xs font-semibold text-sky-300 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95" onclick="abrirCalibradorEquipos()" title="Calibrador de equipos clínicos" aria-label="Calibrador de equipos clínicos"><i data-lucide="sliders-horizontal" class="inline-block h-4 w-4 not-italic">⚙️</i><span class="hidden sm:inline">Equipos</span></button>
-      <button type="button" class="btn-salir inline-flex h-10 items-center gap-1.5 rounded-xl border-0 bg-slate-800/80 px-3 text-xs font-semibold text-slate-200 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95" onclick="cerrarSesion()"><i data-lucide="log-out" class="inline-block h-4 w-4"></i>Salir</button>
+      <button type="button" id="btn-calibrador-equipos" style="display:none" class="btn-equipos hidden h-10 items-center gap-1.5 rounded-xl border-0 bg-slate-800/80 px-3 text-xs font-semibold text-sky-300 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95 sm:inline-flex" onclick="abrirCalibradorEquipos()" title="Calibrador de equipos clínicos" aria-label="Calibrador de equipos clínicos"><i data-lucide="sliders-horizontal" class="inline-block h-4 w-4 not-italic">⚙️</i><span class="hidden lg:inline">Equipos</span></button>
+      <button type="button" class="btn-salir hidden h-10 items-center gap-1.5 rounded-xl border-0 bg-slate-800/80 px-3 text-xs font-semibold text-slate-200 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95 sm:inline-flex" onclick="cerrarSesion()"><i data-lucide="log-out" class="inline-block h-4 w-4"></i>Salir</button>
     </div>
   </header>
 
   <div class="cuerpo flex flex-col min-[900px]:min-h-[calc(100vh-3.5rem)] min-[900px]:flex-row min-[900px]:items-stretch">
-    <nav class="sidebar sticky top-14 z-20 flex gap-1.5 overflow-x-auto border-0 border-b border-solid border-slate-800/80 bg-slate-950/80 px-3 py-2 backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden print:hidden min-[900px]:h-[calc(100vh-3.5rem)] min-[900px]:w-60 min-[900px]:flex-none min-[900px]:flex-col min-[900px]:gap-1 min-[900px]:self-start min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r min-[900px]:bg-slate-950/40 min-[900px]:py-4" id="menu-lateral" aria-label="Módulos"></nav>
-    <div class="min-w-0 flex-1 p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-4 min-[900px]:p-6 print:p-0">
+    <nav class="sidebar sticky top-14 z-20 hidden gap-1 overflow-y-auto border-0 border-r border-solid border-slate-800/80 bg-slate-950/40 px-3 py-4 backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden print:hidden min-[900px]:flex min-[900px]:h-[calc(100vh-3.5rem)] min-[900px]:w-60 min-[900px]:flex-none min-[900px]:flex-col min-[900px]:self-start" id="menu-lateral" aria-label="Módulos"></nav>
+    <div class="min-w-0 flex-1 p-2.5 pb-[calc(5.2rem+env(safe-area-inset-bottom,0px))] sm:p-4 sm:pb-[calc(5.2rem+env(safe-area-inset-bottom,0px))] min-[900px]:p-6 min-[900px]:pb-6 print:p-0">
       <!-- [v4.5] Aviso no bloqueante cuando el servidor publicó endpoints nuevos mientras la pestaña/PWA seguía abierta -->
       <div id="banner-actualizacion-app" role="status" aria-live="polite" style="display:none" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-solid border-amber-400/40 bg-amber-500/15 px-3.5 py-2.5 text-xs font-semibold text-amber-200 print:hidden">
         <span id="banner-actualizacion-txt">🔄 Hay una actualización reciente de la plataforma. Recarga esta ventana (F5 o ↻) para activar todas las funciones nuevas.</span>
@@ -387,6 +1006,29 @@ if (window.tailwind) {
         </div>
       </div>
       <main id="contenedor-modulo"></main>
+    </div>
+  </div>
+
+  <!-- Barra de navegación inferior móvil (5 accesos por rol + cajón Más) -->
+  <nav id="nav-movil-eus" aria-label="Navegación móvil" class="print:hidden"></nav>
+
+  <!-- Cajón «Más» móvil organizado por área -->
+  <div id="drawer-mas-eus" role="dialog" aria-modal="true" aria-label="Más módulos" onclick="cerrarSiBackdropMasEus_(event)" class="print:hidden">
+    <div class="dm-hoja">
+      <div class="dm-barra"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <div>
+          <strong id="dm-usr-nombre" style="display:block;font-size:15px;">EuSynergy</strong>
+          <span id="dm-usr-rol" style="font-size:11.5px;color:#64748b;"></span>
+        </div>
+        <button type="button" onclick="cerrarDrawerMasEus_()" style="border:0;border-radius:10px;padding:7px 11px;font-weight:800;font-size:12px;background:rgba(148,163,184,0.18);color:inherit;cursor:pointer;">✕</button>
+      </div>
+      <div id="dm-contenido"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.22);">
+        <button type="button" id="dm-btn-equipos" style="display:none;flex:1;min-height:42px;border:1px solid rgba(2,132,199,0.35);border-radius:12px;background:rgba(2,132,199,0.10);color:#0284c7;font-weight:700;font-size:12.5px;cursor:pointer;" onclick="cerrarDrawerMasEus_();abrirCalibradorEquipos()">⚙️ Equipos</button>
+        <button type="button" style="flex:1;min-height:42px;border:1px solid rgba(148,163,184,0.35);border-radius:12px;background:rgba(148,163,184,0.12);color:inherit;font-weight:700;font-size:12.5px;cursor:pointer;" onclick="alternarTemaEus()"><span id="dm-tema-txt">🌙 Noche</span></button>
+        <button type="button" style="flex:1;min-height:42px;border:1px solid rgba(220,38,38,0.35);border-radius:12px;background:rgba(220,38,38,0.10);color:#dc2626;font-weight:700;font-size:12.5px;cursor:pointer;" onclick="cerrarDrawerMasEus_();cerrarSesion()">Salir ⎋</button>
+      </div>
     </div>
   </div>
 </div>
@@ -460,21 +1102,62 @@ var CLAVE_TOKEN = 'token_clinico';
 var CLAVE_SESION = 'sesion_clinica';
 var CLAVE_PACIENTE = 'paciente_activo_consulta';          // [v4.4] única llave del paciente en atención (la antigua 'paciente_en_atencion' solo se limpia)
 var CLAVE_PACIENTE_LEGADA = 'paciente_en_atencion';
-var MODULOS = [
-  { id: 'mod_home',        icono: '🏠', texto: 'Home',            ok: function (p, r) { return r !== 'CONTADOR'; } },
-  { id: 'mod_agenda',      icono: '📅', texto: 'Agenda',          ok: function (p, r) { return r !== 'CONTADOR' && !!p.agenda; } },
-  { id: 'mod_ingreso',     icono: '📝', texto: 'Ficha de ingreso', ok: function (p, r) { return r !== 'CONTADOR' && !!p.ingreso; } },
-  { id: 'mod_evaluacion',  icono: '🩺', texto: 'Evaluación',      ok: function (p, r) { return r !== 'CONTADOR' && !!p.evaluacion; } },
-  { id: 'mod_reporte',     icono: '📄', texto: 'Informe clínico', ok: function (p, r) { return r !== 'CONTADOR' && !!p.evaluacion; } },
-  { id: 'mod_caja',        icono: '💰', texto: 'Caja',            ok: function (p, r) { return r !== 'CONTADOR' && !!p.agenda && r !== 'ESPECIALISTA'; } },
-  { id: 'mod_finanzas',    icono: '📊', texto: 'Finanzas',        ok: function (p, r) { return r === 'CONTADOR' || (!!p.agenda && r !== 'ESPECIALISTA'); } },
-  { id: 'mod_inventario',  icono: '📦', texto: 'Inventario',      ok: function (p, r) { return r !== 'CONTADOR'; } },
-  { id: 'mod_whatsapp',    icono: '💬', texto: 'Marketing / WA',  ok: function (p, r) { return r !== 'CONTADOR' && !!p.whatsapp; } },
-  { id: 'mod_admin_staff', icono: '👥', texto: 'Equipo',          ok: function (p, r) { return r === 'ADMIN_CLINICO'; } },
-  { id: 'mod_aliados',     icono: '🤝', texto: 'Aliados',         ok: function (p, r) { return r === 'ADMIN_CLINICO'; } },
-  { id: 'mod_superadmin',  icono: '🏢', texto: 'Licencias',       ok: function (p, r, ses) { return r !== 'CONTADOR' && !!(ses && ses.esSuperAdmin); } },
-  { id: 'mod_perfil',      icono: '👤', texto: 'Mi perfil',       ok: function () { return true; } }
+var CLAVE_TEMA_EUS = 'eus_theme_v1';
+var GRUPOS_NAV = [
+  { id: 'clinica',   titulo: 'Clínica' },
+  { id: 'operacion', titulo: 'Operación y Finanzas' },
+  { id: 'gestion',   titulo: 'Crecimiento y Equipo' },
+  { id: 'cuenta',    titulo: 'Cuenta' }
 ];
+var MODULOS = [
+  { id: 'mod_home',        grupo: 'clinica',   icono: '🏠', texto: 'Home',             corto: 'Inicio',    ok: function (p, r) { return r !== 'CONTADOR'; } },
+  { id: 'mod_agenda',      grupo: 'clinica',   icono: '📅', texto: 'Agenda',           corto: 'Agenda',    ok: function (p, r) { return r !== 'CONTADOR' && !!p.agenda; } },
+  { id: 'mod_ingreso',     grupo: 'clinica',   icono: '📝', texto: 'Ficha de ingreso', corto: 'Ficha',     ok: function (p, r) { return r !== 'CONTADOR' && !!p.ingreso; } },
+  { id: 'mod_evaluacion',  grupo: 'clinica',   icono: '🩺', texto: 'Evaluación',       corto: 'Evaluar',   ok: function (p, r) { return r !== 'CONTADOR' && !!p.evaluacion; } },
+  { id: 'mod_reporte',     grupo: 'clinica',   icono: '📄', texto: 'Informe clínico',  corto: 'Informe',   ok: function (p, r) { return r !== 'CONTADOR' && !!p.evaluacion; } },
+  { id: 'mod_caja',        grupo: 'operacion', icono: '💰', texto: 'Caja',             corto: 'Caja',      ok: function (p, r) { return r !== 'CONTADOR' && !!p.agenda && r !== 'ESPECIALISTA'; } },
+  { id: 'mod_finanzas',    grupo: 'operacion', icono: '📊', texto: 'Finanzas',         corto: 'Finanzas',  ok: function (p, r) { return r === 'CONTADOR' || (!!p.agenda && r !== 'ESPECIALISTA'); } },
+  { id: 'mod_inventario',  grupo: 'operacion', icono: '📦', texto: 'Inventario',       corto: 'Stock',     ok: function (p, r) { return r !== 'CONTADOR'; } },
+  { id: 'mod_whatsapp',    grupo: 'gestion',   icono: '💬', texto: 'Marketing / WA',   corto: 'WhatsApp',  ok: function (p, r) { return r !== 'CONTADOR' && !!p.whatsapp; } },
+  { id: 'mod_admin_staff', grupo: 'gestion',   icono: '👥', texto: 'Equipo',           corto: 'Equipo',    ok: function (p, r) { return r === 'ADMIN_CLINICO'; } },
+  { id: 'mod_aliados',     grupo: 'gestion',   icono: '🤝', texto: 'Aliados',          corto: 'Aliados',   ok: function (p, r) { return r === 'ADMIN_CLINICO'; } },
+  { id: 'mod_superadmin',  grupo: 'cuenta',    icono: '🏢', texto: 'Licencias',        corto: 'Licencias', ok: function (p, r, ses) { return r !== 'CONTADOR' && !!(ses && ses.esSuperAdmin); } },
+  { id: 'mod_perfil',      grupo: 'cuenta',    icono: '👤', texto: 'Mi perfil',        corto: 'Perfil',    ok: function () { return true; } }
+];
+
+function eusObtenerTemaActual() {
+  return document.documentElement.getAttribute('data-eus-theme') === 'dark' ? 'dark' : 'light';
+}
+function eusPaletaChart() {
+  var oscuro = eusObtenerTemaActual() === 'dark';
+  return {
+    oscuro: oscuro,
+    text: oscuro ? '#cbd5e1' : '#334155',
+    muted: oscuro ? '#94a3b8' : '#64748b',
+    grid: oscuro ? 'rgba(30,41,59,0.6)' : 'rgba(226,232,240,0.9)',
+    borderCard: oscuro ? '#0f172a' : '#ffffff'
+  };
+}
+function aplicarTemaEus_(tema) {
+  var t = tema === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-eus-theme', t);
+  try { localStorage.setItem(CLAVE_TEMA_EUS, t); } catch (e) {}
+  var ico = t === 'dark' ? '☀️' : '🌙';
+  var bTop = document.getElementById('btn-tema-eus');
+  var bLog = document.getElementById('btn-tema-login');
+  var bDm = document.getElementById('dm-tema-txt');
+  if (bTop) bTop.textContent = ico;
+  if (bLog) bLog.textContent = ico;
+  if (bDm) bDm.textContent = t === 'dark' ? '☀️ Modo Claro' : '🌙 Modo Noche';
+  try { window.dispatchEvent(new CustomEvent('eus:tema-cambiado', { detail: { tema: t } })); } catch (e2) {}
+}
+function alternarTemaEus() {
+  aplicarTemaEus_(eusObtenerTemaActual() === 'dark' ? 'light' : 'dark');
+}
+window.eusObtenerTemaActual = eusObtenerTemaActual;
+window.eusPaletaChart = eusPaletaChart;
+window.alternarTemaEus = alternarTemaEus;
+aplicarTemaEus_(eusObtenerTemaActual());
 var CHARTJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
 var HOSTS_SCRIPT_OK = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
 var SRI_SCRIPTS_OK = {
@@ -770,6 +1453,8 @@ function renderBarraPacienteGlobal() {
   var pac = sesionActual ? obtenerPacienteActivo() : null;
   var menu = $('menu-lateral');
   var modoTablet = !!(menu && menu.style.display === 'none');       // «Modo Tablet Paciente» (mod_ingreso) oculta el menú: la barra también, para que el paciente no navegue
+  var navMob = $('nav-movil-eus');
+  if (navMob) navMob.style.display = modoTablet ? 'none' : '';
   actualizarVisibilidadBusqGlobal_(modoTablet);
   if (!pac || modoTablet) { barra.style.display = 'none'; return; }
   $('bpg-nombre').textContent = pac.nombre || 'Paciente activo';
@@ -1105,24 +1790,132 @@ function entrarALaApp() {
     if (barraP) barraP.style.display = 'none';
   }
   var btnEq = $('btn-calibrador-equipos');
-  if (btnEq) btnEq.style.display = (sesionActual.rol === 'ADMIN_CLINICO' || (sesionActual.permisos && sesionActual.permisos.evaluacion)) ? 'inline-flex' : 'none';
+  var puedeEq = !!(sesionActual.rol === 'ADMIN_CLINICO' || (sesionActual.permisos && sesionActual.permisos.evaluacion));
+  if (btnEq) btnEq.style.display = puedeEq ? '' : 'none';
+  var dmEq = $('dm-btn-equipos');
+  if (dmEq) dmEq.style.display = puedeEq ? 'inline-flex' : 'none';
+  if ($('dm-usr-nombre')) $('dm-usr-nombre').textContent = sesionActual.nombreStaff || sesionActual.nombreComercial || 'EuSynergy';
+  if ($('dm-usr-rol')) $('dm-usr-rol').textContent = $('quien-rol').textContent;
+
+  var permitidos = MODULOS.filter(function (m) { return m.ok(sesionActual.permisos || {}, sesionActual.rol, sesionActual); });
+  var primero = permitidos.length ? permitidos[0].id : 'mod_perfil';
+
+  // Sidebar escritorio agrupado en 4 secciones claras
   var menu = $('menu-lateral'); menu.textContent = '';
-  var primero = '';
-  MODULOS.forEach(function (m) {
-    if (!m.ok(sesionActual.permisos || {}, sesionActual.rol, sesionActual)) return;
-    if (!primero) primero = m.id;
-    var b = document.createElement('button');
-    b.type = 'button'; b.dataset.mod = m.id;
-    var i = document.createElement('i'); i.setAttribute('data-lucide', ICONOS_LUCIDE[m.id] || 'circle'); i.textContent = (sesionActual.rol === 'CONTADOR' && m.id === 'mod_finanzas') ? '🧾' : m.icono;   // [diseño] icono Lucide (emoji de respaldo)
-    var t = document.createElement('span'); t.textContent = (sesionActual.rol === 'CONTADOR' && m.id === 'mod_finanzas') ? 'Portal Fiscal' : m.texto;
-    b.appendChild(i); b.appendChild(t);
-    b.addEventListener('click', function () { cargarModulo(m.id); });
-    menu.appendChild(b);
+  GRUPOS_NAV.forEach(function (g) {
+    var delGrupo = permitidos.filter(function (m) { return m.grupo === g.id; });
+    if (!delGrupo.length) return;
+    var hdr = document.createElement('div');
+    hdr.className = 'eus-nav-grp';
+    hdr.textContent = g.titulo;
+    menu.appendChild(hdr);
+    delGrupo.forEach(function (m) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.dataset.mod = m.id;
+      var i = document.createElement('i'); i.setAttribute('data-lucide', ICONOS_LUCIDE[m.id] || 'circle'); i.textContent = (sesionActual.rol === 'CONTADOR' && m.id === 'mod_finanzas') ? '🧾' : m.icono;
+      var t = document.createElement('span'); t.textContent = (sesionActual.rol === 'CONTADOR' && m.id === 'mod_finanzas') ? 'Portal Fiscal' : m.texto;
+      b.appendChild(i); b.appendChild(t);
+      b.addEventListener('click', function () { cargarModulo(m.id); });
+      menu.appendChild(b);
+    });
   });
+
+  // Navegación inferior móvil (máx. 4 directos + «Más» adaptado al rol)
+  construirNavMovil_(permitidos);
+  aplicarTemaEus_(eusObtenerTemaActual());
   refrescarIconos_($('app'));                                   // [diseño] acotado al shell de la app
   iniciarBuscadorGlobal_();
   actualizarVisibilidadBusqGlobal_(false);
   cargarModulo(primero || 'mod_perfil', { ignorarCambios: true });
+}
+
+var NAV_MOVIL_DIRECTOS_ = [];
+function construirNavMovil_(permitidos) {
+  var nav = $('nav-movil-eus');
+  if (!nav) return;
+  nav.textContent = '';
+  var idsPerm = permitidos.map(function (m) { return m.id; });
+  var rol = sesionActual ? sesionActual.rol : '';
+  var candidatos = rol === 'CONTADOR'
+    ? ['mod_finanzas', 'mod_perfil']
+    : (rol === 'ESPECIALISTA'
+        ? ['mod_home', 'mod_agenda', 'mod_ingreso', 'mod_evaluacion']
+        : (rol === 'RECEPCION'
+            ? ['mod_home', 'mod_agenda', 'mod_ingreso', 'mod_caja']
+            : ['mod_home', 'mod_agenda', 'mod_evaluacion', 'mod_caja']));
+  var directos = candidatos.filter(function (id) { return idsPerm.indexOf(id) >= 0; });
+  permitidos.forEach(function (m) {
+    if (directos.length < 4 && directos.indexOf(m.id) < 0) directos.push(m.id);
+  });
+  NAV_MOVIL_DIRECTOS_ = directos;
+  var mapa = {};
+  permitidos.forEach(function (m) { mapa[m.id] = m; });
+
+  directos.forEach(function (id) {
+    var m = mapa[id]; if (!m) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.dataset.mod = m.id;
+    var ic = document.createElement('span'); ic.className = 'nm-ico';
+    var li = document.createElement('i'); li.setAttribute('data-lucide', ICONOS_LUCIDE[m.id] || 'circle');
+    li.textContent = (rol === 'CONTADOR' && m.id === 'mod_finanzas') ? '🧾' : m.icono;
+    ic.appendChild(li);
+    var lb = document.createElement('span'); lb.className = 'nm-lbl';
+    lb.textContent = (rol === 'CONTADOR' && m.id === 'mod_finanzas') ? 'Fiscal' : (m.corto || m.texto);
+    b.appendChild(ic); b.appendChild(lb);
+    b.addEventListener('click', function () { cerrarDrawerMasEus_(); cargarModulo(m.id); });
+    nav.appendChild(b);
+  });
+
+  if (permitidos.length > directos.length || rol !== 'CONTADOR') {
+    var bMas = document.createElement('button');
+    bMas.type = 'button'; bMas.id = 'btn-nav-mas-eus';
+    var icM = document.createElement('span'); icM.className = 'nm-ico';
+    var liM = document.createElement('i'); liM.setAttribute('data-lucide', 'grid-2x2'); liM.textContent = '☰';
+    icM.appendChild(liM);
+    var lbM = document.createElement('span'); lbM.className = 'nm-lbl'; lbM.textContent = 'Más';
+    bMas.appendChild(icM); bMas.appendChild(lbM);
+    bMas.addEventListener('click', abrirDrawerMasEus_);
+    nav.appendChild(bMas);
+  }
+
+  // Poblar cajón «Más» agrupado por sección
+  var dm = $('dm-contenido');
+  if (dm) {
+    dm.textContent = '';
+    GRUPOS_NAV.forEach(function (g) {
+      var lista = permitidos.filter(function (m) { return m.grupo === g.id; });
+      if (!lista.length) return;
+      var tit = document.createElement('div');
+      tit.className = 'dm-sec-tit';
+      tit.textContent = g.titulo;
+      dm.appendChild(tit);
+      var gr = document.createElement('div');
+      gr.className = 'dm-grid';
+      lista.forEach(function (m) {
+        var btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'dm-item'; btn.dataset.mod = m.id;
+        var ii = document.createElement('i'); ii.setAttribute('data-lucide', ICONOS_LUCIDE[m.id] || 'circle'); ii.textContent = m.icono;
+        var sp = document.createElement('span'); sp.textContent = (rol === 'CONTADOR' && m.id === 'mod_finanzas') ? 'Portal Fiscal' : m.texto;
+        btn.appendChild(ii); btn.appendChild(sp);
+        btn.addEventListener('click', function () { cerrarDrawerMasEus_(); cargarModulo(m.id); });
+        gr.appendChild(btn);
+      });
+      dm.appendChild(gr);
+    });
+  }
+}
+function abrirDrawerMasEus_() {
+  var d = $('drawer-mas-eus');
+  if (!d) return;
+  d.classList.add('abierto');
+  refrescarIconos_(d);
+}
+function cerrarDrawerMasEus_() {
+  var d = $('drawer-mas-eus');
+  if (d) d.classList.remove('abierto');
+}
+function cerrarSiBackdropMasEus_(ev) {
+  if (ev && ev.target && ev.target.id === 'drawer-mas-eus') cerrarDrawerMasEus_();
 }
 
 function cerrarSesion(mensaje) {
@@ -1142,6 +1935,7 @@ function cerrarSesion(mensaje) {
   var menu = $('menu-lateral'); if (menu) menu.style.display = '';
   var header = document.querySelector('#app > header.barra-sup'); if (header) header.style.display = '';
   var modEq = $('modal-calibrador-equipos'); if (modEq) modEq.style.display = 'none';
+  cerrarDrawerMasEus_();
   renderBarraPacienteGlobal();                                  // [v4.4]
   $('contenedor-modulo').textContent = '';
   $('app').style.display = 'none';
@@ -1175,7 +1969,15 @@ function cargarModulo(nombre, opts) {
   limpiarModuloActual_();
   moduloActual = nombre;
   renderBarraPacienteGlobal();                                  // [v4.4]
-  Array.prototype.forEach.call($('menu-lateral').children, function (b) { b.classList.toggle('activo', b.dataset.mod === nombre); });
+  Array.prototype.forEach.call($('menu-lateral').querySelectorAll('button[data-mod]'), function (b) { b.classList.toggle('activo', b.dataset.mod === nombre); });
+  var navM = $('nav-movil-eus');
+  if (navM) {
+    Array.prototype.forEach.call(navM.querySelectorAll('button[data-mod]'), function (b) { b.classList.toggle('activo', b.dataset.mod === nombre); });
+    var bMas = $('btn-nav-mas-eus');
+    if (bMas) bMas.classList.toggle('activo', NAV_MOVIL_DIRECTOS_.indexOf(nombre) < 0);
+  }
+  var dmC = $('dm-contenido');
+  if (dmC) Array.prototype.forEach.call(dmC.querySelectorAll('button[data-mod]'), function (b) { b.classList.toggle('activo', b.dataset.mod === nombre); });
   var cont = $('contenedor-modulo');
   cont.dataset.tema = MODULOS_TEMA_OSCURO.indexOf(nombre) >= 0 ? 'oscuro' : 'claro';   // [diseño] hoja clara para módulos aún no migrados
   cont.innerHTML = '<div class="cargando-modulo">Cargando…</div>';

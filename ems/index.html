@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="robots" content="noindex,nofollow">
 <title>Eusynergy · Hub biomecánico</title>
-<!-- ARCHIVO GENERADO desde mod_evaluacion.html / eval_ems.html (versión del Hub: 2026.12.17-1). No lo edites a mano sin sincronizar EMS_HUB_VERSION.
+<!-- ARCHIVO GENERADO desde mod_evaluacion.html / eval_ems.html (versión del Hub: 2026.12.23-2). No lo edites a mano sin sincronizar EMS_HUB_VERSION.
      Es una página ESTÁTICA: no tiene contraseñas, no guarda nada y no habla con ningún servidor tuyo. Solo usa la cámara en este dispositivo y
      devuelve los números (y una foto del esqueleto) a la pestaña del sistema que la abrió, por postMessage. -->
 <style>
@@ -44,7 +44,7 @@ var ESQUEMAS_CLINICOS = { BIOMECANICA: [] };
 <script>
 /* ============================================================================================
  *  EUSYNERGY MOVEMENT SCAN (EMS) · HUB BIOMECÁNICO IA — módulo de carga perezosa para mod_evaluacion.html
- *  Pégalo UNA vez al FINAL del <script> principal (después de la declaración de ESQUEMAS_CLINICOS).
+ *  Parcial incluido al final del bloque script principal (después de la declaración de ESQUEMAS_CLINICOS).
  *  - Al abrir la página NO se descarga nada: MediaPipe se inyecta solo al pulsar "Iniciar Eusynergy Movement Scan".
  *  - El modal, sus estilos y las pestañas se crean por JavaScript: no hay HTML ni CSS que pegar aparte.
  *  - Convención clínica: flexión 0° = extendida (180° − ángulo crudo) · hiperextensión negativa (hasta −10°).
@@ -63,15 +63,17 @@ var EMS_VERSION_LIBS = EMS_MP;
    allowed in this document»): getUserMedia es imposible DENTRO del sistema. Solución: el MISMO Hub corre en una página estática tuya
    (carpeta HUB_EXTERNO, alojada en HTTPS: GitHub Pages, tu hosting…) que se abre en pestaña nueva y devuelve los resultados a esta pantalla.
    → Pega aquí la URL de esa página. Vacío = solo Hub interno (funciona únicamente si tu navegador/Apps Script sí delegan la cámara). */
-var EMS_HUB_EXTERNO_URL = '';                 // p. ej. 'https://TU-USUARIO.github.io/eusynergy-hub/'
-var EMS_HUB_VERSION = '2026.12.17-1';          // se cambia SOLO cuando cambia el motor del Hub; el sistema avisa si la página externa es de otra versión
+var EMS_HUB_EXTERNO_URL = '';                 // Hub externo autónomo (no se reabre a sí mismo)
+var EMS_HUB_VERSION = '2026.12.23-2';          // ADR-010 Ola 2 (EMS Pro: One-Euro, Calidad, Postura 2P, OHS multi, DJ bilateral, SLS, WBLT, Snapshots ≤25KB)
 var EMS_EXT = { win: null, origen: '', escuchando: false, msg: '' };
 var EMS_FLEXION_MIN = -10;          // límite clínico inferior: hasta −10° (genu recurvatum). Menos de eso se descarta como error de cámara
 var EMS_UMBRAL_SIMETRIA = 0.025;    // tolerancia clínica de simetría: 2.5 % de la altura de la imagen (igual que el Hub V1.0)
 var EMS_FOTOS = {};                 // { ID_PRUEBA: { etiqueta, valores, meta, fotoBase64 (JPEG), fecha } } — listo para enviarlo a Codigo.gs (PDF del RTS)
+var EMS_SNAPSHOTS = [];             // Hasta 2 snapshots anotados ligeros (≤ 25 KB cada uno) para archivo clínico / PDF Ola 3
 var EMS = { cargada: false, cargando: null, pose: null, stream: null, activo: false, raf: 0, facing: 'environment',
             prueba: 'POSTURA', buf: {}, tk: {}, meta: {}, enviando: false, gen: 0, ultimoTs: 0, ultimoCT: -1, mp: null, vision: null, du: null, duCtx: null, rvfc: 0, tFrame: 0, tProc: 0, modoT: '',
             camPidiendo: false, camError: '', pendienteBucle: false, camSeq: 0, ebaFpsManual: false, vFpsManual: false,
+            oe: null, calidadUlt: null, fpsHist: [], tFpsPrev: 0,
             fuente: 'CAMARA', modoPose: 'VIDEO', mediaUrl: null, tsMonotonico: 0, fpsArchivo: 0, rvfcG: 0, rafG: 0, fotoCv: null, fotoLms: null };
 
 /* ---------- Campos que el Hub escribe en el formulario (se registran solos en ESQUEMAS_CLINICOS.BIOMECANICA) ---------- */
@@ -85,18 +87,34 @@ var EMS_ARTICULACIONES = {
 };
 var EMS_CAMPOS_FORMULARIO = [
   { id: 'ems_flexion_rodilla', label: 'Flexión de rodilla · Overhead Squat (° · 0° = extendida)', type: 'number', step: '1', grupo: 'EMS' },
+  { id: 'ems_ohs_tronco_deg', label: 'OHS · inclinación anterior de tronco (°)', type: 'number', step: '1', grupo: 'EMS' },
+  { id: 'ems_ohs_dorsi_tobillo_deg', label: 'OHS · dorsiflexión tibial (°)', type: 'number', step: '1', grupo: 'EMS' },
+  { id: 'ems_ohs_brazos_deg', label: 'OHS · elevación de brazos (°)', type: 'number', step: '1', grupo: 'EMS' },
+  { id: 'ems_ohs_patron', label: 'OHS · patrón biomecánico', type: 'select', grupo: 'EMS', options: ['OPTIMO', 'LIMITACION_TOBILLO', 'CONTROL_LUMBOPELVICO', 'MIXTO'] },
   { id: 'ems_desnivel_hombros_pct', label: 'Postura · desnivel de hombros (% · + = derecho más alto)', type: 'number', step: '0.1', grupo: 'EMS' },
   { id: 'ems_desnivel_cadera_pct', label: 'Postura · desnivel de cadera (% · + = derecha más alta)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_postura_cabeza_incl_deg', label: 'Postura · inclinación lateral cabeza (°)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_postura_cva_deg', label: 'Postura sagital · CVA cabeza adelantada (° · <48° alerta)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_postura_tronco_sag_deg', label: 'Postura sagital · inclinación tronco (°)', type: 'number', step: '0.1', grupo: 'EMS' },
   { id: 'ems_gonio_articulacion', label: 'Goniómetro · articulación', type: 'select', grupo: 'EMS',
     options: Object.keys(EMS_ARTICULACIONES).map(function (k) { return EMS_ARTICULACIONES[k].n; }) },
   { id: 'ems_gonio_grados', label: 'Goniómetro · grados (0° = posición neutra)', type: 'number', step: '1', grupo: 'EMS' },
+  { id: 'ems_sls_fppa_der', label: 'Single-Leg Squat · FPPA rodilla derecha (°)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_sls_fppa_izq', label: 'Single-Leg Squat · FPPA rodilla izquierda (°)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_sls_caida_pelvica_deg', label: 'Single-Leg Squat · caída pélvica (°)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_sls_tronco_deg', label: 'Single-Leg Squat · inclinación lateral tronco (°)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_wblt_grados_der', label: 'WBLT cámara · dorsiflexión tobillo derecho (°)', type: 'number', step: '0.5', grupo: 'EMS' },
+  { id: 'ems_wblt_grados_izq', label: 'WBLT cámara · dorsiflexión tobillo izquierdo (°)', type: 'number', step: '0.5', grupo: 'EMS' },
   { id: 'ems_ybt_composite_der', label: 'Y-Balance · Composite pierna derecha (%)', type: 'number', step: '0.1', grupo: 'EMS' },
   { id: 'ems_ybt_composite_izq', label: 'Y-Balance · Composite pierna izquierda (%)', type: 'number', step: '0.1', grupo: 'EMS' },
   { id: 'ems_hurdle_caida_pelvica_grados', label: 'Hurdle Step · caída pélvica (° · + = cae el lado derecho)', type: 'number', step: '0.1', grupo: 'EMS' },
   { id: 'ems_dj_flexion_max_grados', label: 'Drop Jump · flexión máxima de rodilla (°)', type: 'number', step: '1', grupo: 'EMS' },
-  { id: 'ems_dj_valgo_indice', label: 'Drop Jump · índice de valgo reactivo', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_dj_valgo_indice', label: 'Drop Jump · valgo reactivo peor lado (°)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_dj_valgo_der', label: 'Drop Jump · valgo rodilla derecha (°)', type: 'number', step: '0.1', grupo: 'EMS' },
+  { id: 'ems_dj_valgo_izq', label: 'Drop Jump · valgo rodilla izquierda (°)', type: 'number', step: '0.1', grupo: 'EMS' },
   { id: 'ems_aslr_der_grados', label: 'ASLR · elevación pierna derecha (° sobre el suelo)', type: 'number', step: '1', grupo: 'EMS' },
-  { id: 'ems_aslr_izq_grados', label: 'ASLR · elevación pierna izquierda (° sobre el suelo)', type: 'number', step: '1', grupo: 'EMS' }
+  { id: 'ems_aslr_izq_grados', label: 'ASLR · elevación pierna izquierda (° sobre el suelo)', type: 'number', step: '1', grupo: 'EMS' },
+  { id: 'ems_calidad_score', label: 'EMS · calidad de toma (%)', type: 'number', step: '1', grupo: 'EMS' }
 ];
 (function emsRegistrarCampos_() {                      // agrega los campos al esquema SIN tocar los existentes (si ya existe el id, lo respeta)
   try {
@@ -150,15 +168,18 @@ function emsAngVec_(ux, uy, vx, vy) { return Math.atan2(Math.abs(ux * vy - uy * 
 function emsRound1_(v) { return Math.round(v * 10) / 10; }
 /** Mediana móvil de las últimas 5 lecturas de una magnitud. Evita que un solo fotograma con un punto mal detectado fije un "pico" falso. */
 function emsRing_(clave, v) {
+  if (EMS.fuente === 'FOTO' || (typeof emsLecturaCongelada_ === 'function' && emsLecturaCongelada_())) return v;
   const r = EMS.r = EMS.r || {}, a = r[clave] = r[clave] || [];
   a.push(v); if (a.length > 5) a.shift();
   return a.length >= 3 ? emsMediana_(a) : null;
 }
 /** Vista de la cámara a partir del ancho de caderas / largo del tronco: 'frontal' (≥ 0.28) · 'lateral' (≤ 0.15) · 'oblicua' · null si no se ve el tronco. */
 function emsVista_(L, ar) {
-  if (!emsVis_(L[11], L[12], L[23], L[24])) return null;
-  const hs = emsPt_(L[11], ar), hd = emsPt_(L[12], ar), cs = emsPt_(L[23], ar), cd = emsPt_(L[24], ar);
-  const tronco = emsDist_({ x: (hs.x + hd.x) / 2, y: (hs.y + hd.y) / 2 }, { x: (cs.x + cd.x) / 2, y: (cs.y + cd.y) / 2 });
+  if (!emsVis_(L[23], L[24]) || (!emsVis_(L[11]) && !emsVis_(L[12]))) return null;
+  const hVis = [L[11], L[12]].filter(function (p) { return emsVis_(p); }).map(function (p) { return emsPt_(p, ar); });
+  const hm = { x: hVis.reduce(function (s, p) { return s + p.x; }, 0) / hVis.length, y: hVis.reduce(function (s, p) { return s + p.y; }, 0) / hVis.length };
+  const cs = emsPt_(L[23], ar), cd = emsPt_(L[24], ar);
+  const tronco = emsDist_(hm, { x: (cs.x + cd.x) / 2, y: (cs.y + cd.y) / 2 });
   if (tronco < 0.05) return null;
   const r = Math.abs(cs.x - cd.x) / tronco;
   return r >= 0.28 ? 'frontal' : (r <= 0.15 ? 'lateral' : 'oblicua');
@@ -169,9 +190,174 @@ function emsFPPA_(cad, rod, tob, signoMedial) {
   const t = (rod.y - cad.y) / ((tob.y - cad.y) || 1e-6), xLinea = cad.x + (tob.x - cad.x) * t;
   return ((rod.x - xLinea) * signoMedial > 0) ? desv : -desv;
 }
+
+/* ---------- ADR-010 Ola 2 · Filtro One-Euro (Casiez et al. 2012) sobre landmarks (x, y) ---------- */
+var EMS_ONE_EURO_CFG = { minCutoff: 1.2, beta: 0.04, dCutoff: 1.0 };
+function emsOneEuroAlpha_(cutoff, dt) {
+  const tau = 1 / (2 * Math.PI * cutoff);
+  return 1 / (1 + tau / Math.max(dt, 1e-4));
+}
+function emsOneEuroReset_() { EMS.oe = null; EMS.fpsHist = []; EMS.tFpsPrev = 0; }
+function emsOneEuroPasoCanal_(st, x, dt, cfg) {
+  if (!st.init) { st.init = true; st.xPrev = x; st.dxPrev = 0; return x; }
+  const dx = (x - st.xPrev) / dt;
+  const aD = emsOneEuroAlpha_(cfg.dCutoff, dt);
+  const dxHat = aD * dx + (1 - aD) * st.dxPrev;
+  const cutoff = cfg.minCutoff + cfg.beta * Math.abs(dxHat);
+  const aX = emsOneEuroAlpha_(cutoff, dt);
+  const xHat = aX * x + (1 - aX) * st.xPrev;
+  st.xPrev = xHat; st.dxPrev = dxHat;
+  return xHat;
+}
+function emsOneEuroFiltrarLandmarks_(lms, tSec, cfg) {
+  if (!Array.isArray(lms) || !lms.length) return lms;
+  const C = cfg || EMS_ONE_EURO_CFG;
+  const t = (typeof tSec === 'number' && isFinite(tSec) && tSec > 0) ? tSec : (Date.now() / 1000);
+  if (!EMS.oe || EMS.oe.n !== lms.length || t <= EMS.oe.tPrev || (t - EMS.oe.tPrev) > 0.75) {
+    EMS.oe = { n: lms.length, tPrev: t, ch: lms.map(function () { return { x: { init: false }, y: { init: false } }; }) };
+  }
+  const dt = Math.max(1 / 240, Math.min(0.25, (t - EMS.oe.tPrev) || (1 / 30)));
+  EMS.oe.tPrev = t;
+  return lms.map(function (p, i) {
+    if (!p) return p;
+    const ch = EMS.oe.ch[i];
+    return {
+      x: emsOneEuroPasoCanal_(ch.x, p.x, dt, C),
+      y: emsOneEuroPasoCanal_(ch.y, p.y, dt, C),
+      z: p.z,
+      visibility: p.visibility
+    };
+  });
+}
+
+/* ---------- ADR-010 Ola 2 · Semáforo de Calidad de Toma (0–100 % · Verde/Amarillo/Rojo) ---------- */
+function emsFpsEnVivo_(tSec) {
+  if (EMS.fuente === 'FOTO') return 60;
+  if (EMS.tFpsPrev > 0 && tSec > EMS.tFpsPrev && (tSec - EMS.tFpsPrev) < 1.0) {
+    EMS.fpsHist.push(1 / (tSec - EMS.tFpsPrev));
+    if (EMS.fpsHist.length > 12) EMS.fpsHist.shift();
+  }
+  EMS.tFpsPrev = tSec;
+  return EMS.fpsHist.length >= 3 ? emsMediana_(EMS.fpsHist) : 30;
+}
+function emsEvaluarCalidad_(L, prueba, ar, fps, opts) {
+  opts = opts || {};
+  if (!Array.isArray(L) || L.length < 29) {
+    return { score: 0, nivel: 'rojo', confMedia: 0, encuadreOk: false, planoDetectado: null, planoEsperado: 'ambos', planoOk: false, fpsOk: false, motivos: ['Persona no detectada'] };
+  }
+  const planoPo = opts.planoPostura || emsLadoSel_('ems-po-plano') || 'FRONTAL';
+  const vistaMa = opts.vistaMarcha || emsLadoSel_('ems-ma-vista') || 'SAGITAL';
+  const specMap = {
+    POSTURA: planoPo === 'SAGITAL' ? { idx: [7, 8, 11, 12, 23, 24, 25, 26, 27, 28], plano: 'lateral' } : { idx: [11, 12, 23, 24], plano: 'frontal' },
+    GONIOMETRO: { idx: [11, 12, 13, 14, 23, 24, 25, 26], plano: 'ambos' },
+    OVERHEAD: { idx: [11, 12, 15, 16, 23, 24, 25, 26, 27, 28], plano: 'lateral' },
+    SLS: { idx: [11, 12, 23, 24, 25, 26, 27, 28], plano: 'frontal' },
+    WBLT: { idx: [23, 24, 25, 26, 27, 28], plano: 'lateral' },
+    YBALANCE: { idx: [23, 24, 25, 26, 27, 28], plano: 'ambos' },
+    HURDLE: { idx: [11, 12, 23, 24, 27, 28], plano: 'frontal' },
+    DROPJUMP: { idx: [23, 24, 25, 26, 27, 28], plano: 'ambos' },
+    ASLR: { idx: [11, 12, 23, 24, 25, 26, 27, 28], plano: 'lateral' },
+    MARCHA: { idx: [23, 24, 27, 28, 29, 30], plano: vistaMa === 'CORONAL' ? 'frontal' : 'lateral' },
+    EBA: { idx: [23, 24, 27, 28], plano: 'ambos' }
+  };
+  const sp = specMap[prueba] || { idx: [11, 12, 23, 24], plano: 'ambos' };
+  const motivos = [];
+  // (a) Confianza media (0–40 pts)
+  const visVals = sp.idx.map(function (i) { return (L[i] && isFinite(L[i].visibility)) ? L[i].visibility : 0; });
+  // En vista lateral solo se ve bien un lado: tomar el promedio de la mitad superior de landmarks visibles
+  const visRef = sp.plano === 'lateral' ? visVals.slice().sort(function (a, b) { return b - a; }).slice(0, Math.max(3, Math.ceil(visVals.length / 2))) : visVals;
+  const confMedia = visRef.reduce(function (a, b) { return a + b; }, 0) / (visRef.length || 1);
+  let ptsConf = confMedia >= 0.80 ? 40 : (confMedia >= 0.65 ? 32 : (confMedia >= 0.50 ? 18 : 6));
+  if (confMedia < 0.65) motivos.push('Baja visibilidad articular (mejora luz)');
+
+  // (b) Encuadre con márgenes ≥ 4 % (0–25 pts)
+  const activos = sp.idx.map(function (i) { return L[i]; }).filter(function (p) { return p && p.visibility > 0.5; });
+  const recortados = activos.filter(function (p) { return p.x < 0.04 || p.x > 0.96 || p.y < 0.04 || p.y > 0.96; }).length;
+  const encuadreOk = activos.length >= 3 && recortados === 0;
+  let ptsEnc = encuadreOk ? 25 : (recortados === 1 ? 14 : 5);
+  if (!encuadreOk) motivos.push(activos.length < 3 ? 'Cuerpo incompleto en cuadro' : 'Aleja cámara (borde recortado)');
+
+  // (c) Coherencia de plano (0–20 pts)
+  const planoDet = emsVista_(L, ar || 4 / 3);
+  let planoOk = true, ptsPlano = 20;
+  if (sp.plano === 'frontal' && planoDet === 'lateral') { planoOk = false; ptsPlano = 4; motivos.push('Gira al paciente de frente'); }
+  else if (sp.plano === 'lateral' && planoDet === 'frontal') { planoOk = false; ptsPlano = 4; motivos.push('Coloca la cámara de perfil'); }
+  else if (sp.plano !== 'ambos' && planoDet === 'oblicua') { ptsPlano = 13; motivos.push('Alinea plano (' + (sp.plano === 'frontal' ? 'frente' : 'perfil') + ')'); }
+
+  // (d) Estabilidad FPS (0–15 pts)
+  const fpsVal = (typeof fps === 'number' && isFinite(fps) && fps > 0) ? fps : 30;
+  const fpsOk = fpsVal >= 18;
+  const ptsFps = fpsVal >= 20 ? 15 : (fpsVal >= 14 ? 10 : 4);
+  if (!fpsOk) motivos.push('FPS bajos (' + Math.round(fpsVal) + ')');
+
+  const score = Math.max(0, Math.min(100, Math.round(ptsConf + ptsEnc + ptsPlano + ptsFps)));
+  const nivel = score >= 75 ? 'verde' : (score >= 50 ? 'amb' : 'rojo');
+  return { score: score, nivel: nivel, confMedia: emsRound1_(confMedia * 100), encuadreOk: encuadreOk, planoDetectado: planoDet, planoEsperado: sp.plano, planoOk: planoOk, fpsOk: fpsOk, motivos: motivos };
+}
+function emsPintarCalidad_(cal) {
+  EMS.calidadUlt = cal || null;
+  const b = document.getElementById('ems-calidad-badge'); if (!b) return;
+  if (!cal) { b.style.display = 'none'; return; }
+  b.style.display = 'inline-flex';
+  b.className = 'ems-cal-' + cal.nivel;
+  const ico = cal.nivel === 'verde' ? '🟢' : (cal.nivel === 'amb' ? '🟡' : '🔴');
+  b.textContent = ico + ' ' + cal.score + '%' + (cal.motivos.length ? ' · ' + cal.motivos[0] : ' · Óptima');
+}
+
+/* ---------- ADR-010 Ola 2 · Snapshot Anotado Ligero (≤ 25 KB · máx. 2 por evaluación) ---------- */
+function emsGenerarSnapshotLigero_(prueba, etiqueta, resumen) {
+  const src = document.getElementById('ems-canvas');
+  if (!src || !(src.width > 0) || !(src.height > 0)) return null;
+  const maxW = 480, esc = Math.min(1, maxW / src.width);
+  const w = Math.max(120, Math.round(src.width * esc)), h = Math.max(90, Math.round(src.height * esc));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.drawImage(src, 0, 0, w, h);
+  // Franja inferior clínica con rótulo y calidad
+  const barH = 26;
+  g.fillStyle = 'rgba(2,6,23,0.82)';
+  g.fillRect(0, h - barH, w, barH);
+  g.fillStyle = '#f8fafc';
+  g.font = 'bold 11px system-ui, sans-serif';
+  const calTxt = EMS.calidadUlt ? (' · Cal ' + EMS.calidadUlt.score + '%') : '';
+  const pie = ((etiqueta || prueba) + (resumen ? ' · ' + resumen : '') + calTxt).slice(0, 68);
+  g.fillText(pie, 8, h - 9);
+  const calidades = [0.68, 0.56, 0.45, 0.35, 0.25];
+  let out = '', bytes = 0;
+  for (let i = 0; i < calidades.length; i++) {
+    out = cv.toDataURL('image/jpeg', calidades[i]);
+    const idx = out.indexOf(',');
+    bytes = idx > 0 ? Math.floor((out.length - idx - 1) * 0.75) : 0;
+    if (bytes > 0 && bytes <= 25000) break;
+  }
+  cv.width = 1; cv.height = 1;
+  if (!out || bytes > 25500) return null;
+  return { prueba: prueba, etiqueta: (etiqueta || prueba).slice(0, 60), resumen: (resumen || '').slice(0, 120), calidad: EMS.calidadUlt ? EMS.calidadUlt.score : null, bytes: bytes, img: out };
+}
+function emsCapturarEvidenciaLigera_() {
+  if (!EMS.activo) return;
+  const p = EMS_PRUEBAS[EMS.prueba]; if (!p) return;
+  const badge = document.getElementById('ems-visor-badge');
+  const resumen = badge ? badge.textContent : '';
+  const snap = emsGenerarSnapshotLigero_(EMS.prueba, p.etiqueta.replace(/^\S+\s/, ''), resumen);
+  if (!snap) { emsAviso_('⚠️ No se pudo generar evidencia ≤ 25 KB en este fotograma.'); return; }
+  if (EMS_SNAPSHOTS.length >= 2) EMS_SNAPSHOTS.shift();
+  EMS_SNAPSHOTS.push(snap);
+  emsActualizarBtnEvidencia_();
+  emsAviso_('📷 Evidencia ' + EMS_SNAPSHOTS.length + '/2 lista (' + Math.round(snap.bytes / 1024) + ' KB)', true);
+}
+function emsActualizarBtnEvidencia_() {
+  const b = document.getElementById('ems-btn-evidencia');
+  if (b) b.textContent = '🖼️ Evid. (' + EMS_SNAPSHOTS.length + '/2)';
+}
+function emsRecogerSnapshots_() {
+  return EMS_SNAPSHOTS.length ? JSON.stringify(EMS_SNAPSHOTS) : null;
+}
+
 /** Reinicia buffers, picos y pantallas de la prueba activa (botones ↺, cambio de pestaña y de cámara). */
 function emsReiniciarPrueba_() {
   EMS.buf = {}; EMS.tk = {}; EMS.meta = {}; EMS.r = {};
+  emsOneEuroReset_();
   const p = EMS_PRUEBAS[EMS.prueba]; if (p && p.reiniciar) p.reiniciar();
   if (document.getElementById('ems-barra')) emsBarra_('');
   emsActualizarGuardar_();
@@ -180,28 +366,75 @@ function emsReiniciarPrueba_() {
 }
 
 /* ============================================================================================
- *  BATERÍA DE PRUEBAS. Cada prueba: { etiqueta, titulo, campos, pendiente, hud(), procesar(lms), extras() }
+ *  BATERÍA DE PRUEBAS (11 módulos · EMS Pro ADR-010 Ola 2).
  *  procesar(lms) → { idCampo: número } con la lectura de ESTE fotograma (null/omitido = sin lectura válida).
  * ============================================================================================ */
-var EMS_ORDEN = ['POSTURA', 'GONIOMETRO', 'OVERHEAD', 'YBALANCE', 'HURDLE', 'DROPJUMP', 'ASLR', 'MARCHA', 'EBA'];
+var EMS_ORDEN = ['POSTURA', 'GONIOMETRO', 'OVERHEAD', 'SLS', 'WBLT', 'YBALANCE', 'HURDLE', 'DROPJUMP', 'ASLR', 'MARCHA', 'EBA'];
 var EMS_PRUEBAS = {
 
   POSTURA: {
-    etiqueta: '🧍 Postura Estática', titulo: 'Análisis de simetría frontal (paciente de frente)',
-    campos: ['ems_desnivel_hombros_pct', 'ems_desnivel_cadera_pct'],
+    etiqueta: '🧍 Postura 2P', titulo: 'Postura Estática en 2 Planos (Frontal + Sagital CVA)',
+    campos: ['ems_desnivel_hombros_pct', 'ems_desnivel_cadera_pct', 'ems_postura_cabeza_incl_deg', 'ems_postura_cva_deg', 'ems_postura_tronco_sag_deg'],
     hud: function () {
-      return '<div class="ems-fila"><span>Hombros:</span><span id="ems-po-h" class="ems-ok">--</span></div>' +
-             '<div class="ems-fila"><span>Cadera:</span><span id="ems-po-c" class="ems-ok">--</span></div>';
+      return '<div style="display:flex;gap:8px;"><select id="ems-po-plano" class="ems-sel" aria-label="Plano postural"><option value="FRONTAL">Plano Frontal (hombros · cadera · cabeza)</option><option value="SAGITAL">Plano Sagital (CVA cabeza adelantada · tronco)</option></select>' +
+             '<button type="button" class="ems-sel" style="width:auto;margin-bottom:8px;cursor:pointer;background:#334155;" onclick="emsReiniciarPrueba_()">↺</button></div>' +
+             '<div class="ems-tiles"><div class="ems-tile"><small>Hombros (F)</small><b id="ems-po-h">--</b></div>' +
+             '<div class="ems-tile"><small>Cadera (F)</small><b id="ems-po-c">--</b></div>' +
+             '<div class="ems-tile"><small>Cabeza incl. (F)</small><b id="ems-po-cb">--</b></div>' +
+             '<div class="ems-tile"><small>CVA Sagital (°)</small><b id="ems-po-cva">--</b></div>' +
+             '<div class="ems-tile"><small>Tronco Sag. (°)</small><b id="ems-po-tr">--</b></div></div>' +
+             '<div class="ems-sub" id="ems-po-sub">Mide Frontal y luego cambia a Sagital: se guardan juntos. CVA &lt; 48° sugiere cabeza adelantada.</div>';
+    },
+    reiniciar: function () {
+      ['ems-po-h', 'ems-po-c', 'ems-po-cb', 'ems-po-cva', 'ems-po-tr'].forEach(function (id) { emsTxt_(id, '--', '#f8fafc'); });
+      emsTxt_('ems-po-sub', 'Mide Frontal y luego cambia a Sagital: se guardan juntos. CVA < 48° sugiere cabeza adelantada.');
     },
     procesar: function (L) {
-      const h = emsSimetria_(L[11], L[12]), c = emsSimetria_(L[23], L[24]), out = {};
-      [['ems-po-h', h], ['ems-po-c', c]].forEach(function (x) {
-        const e = document.getElementById(x[0]); if (!e) return;
-        e.textContent = x[1] ? x[1].estado + ' (' + x[1].pct + '%)' : 'No visible';
-        e.className = (x[1] && x[1].estado === 'Alineado') ? 'ems-ok' : 'ems-alerta';
-      });
-      if (h) out.ems_desnivel_hombros_pct = h.pct;
-      if (c) out.ems_desnivel_cadera_pct = c.pct;
+      const plano = emsLadoSel_('ems-po-plano') || 'FRONTAL', ar = emsAspecto_();
+      const P = EMS.meta.po = EMS.meta.po || {};
+      if (plano === 'FRONTAL') {
+        const h = emsSimetria_(L[11], L[12]), c = emsSimetria_(L[23], L[24]);
+        if (h) P.h = h;
+        if (c) P.c = c;
+        const o1 = emsVis_(L[7], L[8]) ? [L[7], L[8]] : (emsVis_(L[2], L[5]) ? [L[2], L[5]] : null);
+        if (o1) {
+          const pI = emsPt_(o1[0], ar), pD = emsPt_(o1[1], ar), dx = Math.abs(pI.x - pD.x);
+          if (dx > 0.02) P.cabezaDeg = Math.max(-45, Math.min(45, emsRound1_(Math.atan2(pD.y - pI.y, dx) * 180 / Math.PI)));
+        }
+      } else {
+        // Sagital: elige el perfil con mayor visibilidad (der: 8,12,24 vs izq: 7,11,23)
+        const vD = ((L[8] && L[8].visibility) || 0) + ((L[12] && L[12].visibility) || 0) + ((L[24] && L[24].visibility) || 0);
+        const vI = ((L[7] && L[7].visibility) || 0) + ((L[11] && L[11].visibility) || 0) + ((L[23] && L[23].visibility) || 0);
+        const ear = emsPt_(vD >= vI ? L[8] : L[7], ar), sh = emsPt_(vD >= vI ? L[12] : L[11], ar), cad = emsPt_(vD >= vI ? L[24] : L[23], ar);
+        if (emsVis_(vD >= vI ? L[8] : L[7], vD >= vI ? L[12] : L[11])) {
+          const dxE = Math.abs(ear.x - sh.x), dyE = sh.y - ear.y;
+          if (dyE > 0.01) P.cva = Math.max(10, Math.min(90, emsRound1_(Math.atan2(dyE, Math.max(dxE, 1e-4)) * 180 / Math.PI)));
+        }
+        if (emsVis_(vD >= vI ? L[12] : L[11], vD >= vI ? L[24] : L[23])) {
+          const dyT = cad.y - sh.y;
+          if (dyT > 0.04) {
+            const frente = (ear && sh) ? (ear.x >= sh.x ? 1 : -1) : 1;
+            const trDeg = Math.atan2((sh.x - cad.x) * frente, dyT) * 180 / Math.PI;
+            P.troncoSag = Math.max(-45, Math.min(60, emsRound1_(trDeg)));
+          }
+        }
+      }
+      if (P.h) emsTxt_('ems-po-h', P.h.pct + '%', P.h.estado === 'Alineado' ? '#16a34a' : '#f87171');
+      if (P.c) emsTxt_('ems-po-c', P.c.pct + '%', P.c.estado === 'Alineado' ? '#16a34a' : '#f87171');
+      if (P.cabezaDeg !== undefined) emsTxt_('ems-po-cb', (P.cabezaDeg > 0 ? '+' : '') + P.cabezaDeg.toFixed(1) + '°', Math.abs(P.cabezaDeg) <= 4 ? '#16a34a' : '#fbbf24');
+      if (P.cva !== undefined) emsTxt_('ems-po-cva', P.cva.toFixed(1) + '°', P.cva >= 48 ? '#16a34a' : (P.cva >= 42 ? '#fbbf24' : '#f87171'));
+      if (P.troncoSag !== undefined) emsTxt_('ems-po-tr', (P.troncoSag > 0 ? '+' : '') + P.troncoSag.toFixed(1) + '°', Math.abs(P.troncoSag) <= 7 ? '#16a34a' : '#fbbf24');
+      const notas = [];
+      if (P.cva !== undefined) notas.push(P.cva < 48 ? '⚠️ Cabeza adelantada (CVA ' + P.cva + '° < 48°)' : '✅ CVA óptimo (' + P.cva + '°)');
+      if (P.h && P.h.estado !== 'Alineado') notas.push('Hombros: ' + P.h.estado);
+      if (P.c && P.c.estado !== 'Alineado') notas.push('Cadera: ' + P.c.estado);
+      emsTxt_('ems-po-sub', notas.length ? notas.join(' · ') : (plano === 'SAGITAL' ? 'Perfil listo: registra CVA y tronco sagital.' : 'Frontal listo: registra hombros, cadera e inclinación cefálica.'));
+      const out = {};
+      if (P.h) out.ems_desnivel_hombros_pct = P.h.pct;
+      if (P.c) out.ems_desnivel_cadera_pct = P.c.pct;
+      if (P.cabezaDeg !== undefined) out.ems_postura_cabeza_incl_deg = P.cabezaDeg;
+      if (P.cva !== undefined) out.ems_postura_cva_deg = P.cva;
+      if (P.troncoSag !== undefined) out.ems_postura_tronco_sag_deg = P.troncoSag;
       return out;
     }
   },
@@ -230,22 +463,160 @@ var EMS_PRUEBAS = {
   },
 
   OVERHEAD: {
-    etiqueta: '🏋️ Overhead Squat', titulo: 'Overhead Squat · flexión de rodilla (vista sagital)',
-    campos: ['ems_flexion_rodilla'],
+    etiqueta: '🏋️ Overhead Squat', titulo: 'Overhead Squat Multi-Ángulo (Rodilla · Tronco · Tobillo · Brazos)',
+    campos: ['ems_flexion_rodilla', 'ems_ohs_tronco_deg', 'ems_ohs_dorsi_tobillo_deg', 'ems_ohs_brazos_deg'],
     hud: function () {
-      return emsSelLado_('ems-oh-lado') + '<div class="ems-valor" id="ems-oh-v">--°</div>' +
-             '<div class="ems-sub" id="ems-oh-a">En posición · 0° = extendida · 90° = media sentadilla · 135°–150° = profunda</div>';
+      return '<div style="display:flex;gap:8px;">' + emsSelLado_('ems-oh-lado') +
+             '<button type="button" class="ems-sel" style="width:auto;margin-bottom:8px;cursor:pointer;background:#334155;" onclick="emsReiniciarPrueba_()">↺</button></div>' +
+             '<div class="ems-tiles"><div class="ems-tile"><small>Rodilla (°)</small><b id="ems-oh-v">--°</b></div>' +
+             '<div class="ems-tile"><small>Tronco (°)</small><b id="ems-oh-tr">--°</b></div>' +
+             '<div class="ems-tile"><small>Tobillo (°)</small><b id="ems-oh-tb">--°</b></div>' +
+             '<div class="ems-tile"><small>Brazos (°)</small><b id="ems-oh-br">--°</b></div></div>' +
+             '<div class="ems-sub" id="ems-oh-a">Vista sagital: diferencia automáticamente limitación de tobillo vs. control lumbopélvico.</div>';
     },
+    reiniciar: function () {
+      ['ems-oh-v', 'ems-oh-tr', 'ems-oh-tb', 'ems-oh-br'].forEach(function (id) { emsTxt_(id, '--°', '#f8fafc'); });
+      emsTxt_('ems-oh-a', 'Vista sagital: diferencia automáticamente limitación de tobillo vs. control lumbopélvico.');
+    },
+    extras: function () { return EMS.meta.ohsPatron ? { ems_ohs_patron: EMS.meta.ohsPatron } : {}; },
     procesar: function (L) {
-      const i = emsLadoSel_('ems-oh-lado') === 'der' ? [24, 26, 28, 30, 32] : [23, 25, 27, 29, 31];   // cadera, rodilla, tobillo, talón, punta
+      const der = emsLadoSel_('ems-oh-lado') !== 'izq', ar = emsAspecto_();
+      const i = der ? [24, 26, 28, 30, 32, 12, 16] : [23, 25, 27, 29, 31, 11, 15]; // cad, rod, tob, tal, pta, hom, mun
       if (!emsVis_(L[i[0]], L[i[1]], L[i[2]])) { emsTxt_('ems-oh-v', '--°'); return {}; }
       const f = emsFlexion_(L[i[0]], L[i[1]], L[i[2]], L[i[3]], L[i[4]]), g = Math.round(f.flex);
       if (g < EMS_FLEXION_MIN) { emsTxt_('ems-oh-v', '--°'); return {}; }
       EMS.meta.firmado = f.firmado;
-      emsTxt_('ems-oh-v', g + '°', g > 90 ? '#16a34a' : (g < 20 ? (g < 0 ? '#f87171' : '#38bdf8') : '#fbbf24'));
-      emsTxt_('ems-oh-a', g < 0 ? 'Hiperextensión' + (f.firmado ? '' : '') : (g > 90 ? '✅ Paralelo roto (> 90° de flexión)' : (g < 20 ? 'Bipedestación' : '⚠️ Fase excéntrica…')) +
-        (f.firmado ? '' : ' · pie no visible: no se detecta hiperextensión'));
-      return { ems_flexion_rodilla: g };
+      const cad = emsPt_(L[i[0]], ar), rod = emsPt_(L[i[1]], ar), tob = emsPt_(L[i[2]], ar);
+      const out = { ems_flexion_rodilla: g };
+      // Dorsiflexión tibial respecto a la vertical (0–70°)
+      const dorsi = Math.max(0, Math.min(70, Math.round(Math.atan2(Math.abs(rod.x - tob.x), Math.max(1e-4, tob.y - rod.y)) * 180 / Math.PI)));
+      out.ems_ohs_dorsi_tobillo_deg = dorsi;
+      let tronco = null, brazos = null;
+      if (emsVis_(L[i[5]])) {
+        const hom = emsPt_(L[i[5]], ar);
+        tronco = Math.max(0, Math.min(90, Math.round(Math.atan2(Math.abs(hom.x - cad.x), Math.max(1e-4, cad.y - hom.y)) * 180 / Math.PI)));
+        out.ems_ohs_tronco_deg = tronco;
+        if (emsVis_(L[i[6]])) {
+          const mun = emsPt_(L[i[6]], ar);
+          brazos = Math.max(0, Math.min(180, Math.round(emsAngulo_(cad, hom, mun, 1))));
+          out.ems_ohs_brazos_deg = brazos;
+        }
+      }
+      const dorsiBaja = dorsi < 25, lumboAlt = (tronco !== null && tronco > 35) || (brazos !== null && brazos < 145);
+      const patron = (dorsiBaja && lumboAlt) ? 'MIXTO' : (dorsiBaja ? 'LIMITACION_TOBILLO' : (lumboAlt ? 'CONTROL_LUMBOPELVICO' : 'OPTIMO'));
+      EMS.meta.ohsPatron = patron;
+      const pTxt = { OPTIMO: '✅ Patrón OHS óptimo', LIMITACION_TOBILLO: '⚠️ Limitación de dorsiflexión de tobillo (< 25°)', CONTROL_LUMBOPELVICO: '⚠️ Compensación lumbopélvica / caída de brazos', MIXTO: '🚨 Patrón mixto (tobillo + control lumbopélvico)' }[patron];
+      emsTxt_('ems-oh-v', g + '°', g >= 90 ? '#16a34a' : (g < 20 ? '#38bdf8' : '#fbbf24'));
+      emsTxt_('ems-oh-tr', tronco !== null ? tronco + '°' : '--°', tronco !== null && tronco <= 35 ? '#16a34a' : '#fbbf24');
+      emsTxt_('ems-oh-tb', dorsi + '°', dorsi >= 25 ? '#16a34a' : '#f87171');
+      emsTxt_('ems-oh-br', brazos !== null ? brazos + '°' : '--°', brazos !== null && brazos >= 145 ? '#16a34a' : '#fbbf24');
+      emsTxt_('ems-oh-a', (g >= 90 ? 'Paralelo roto · ' : '') + pTxt);
+      return out;
+    }
+  },
+
+  SLS: {
+    etiqueta: '🦵 Single-Leg Squat', titulo: 'Single-Leg Squat · Valgo FPPA, Pelvis y Tronco (Frontal)',
+    campos: ['ems_sls_fppa_der', 'ems_sls_fppa_izq', 'ems_sls_caida_pelvica_deg', 'ems_sls_tronco_deg'],
+    hud: function () {
+      return '<div class="ems-sub" style="margin-bottom:8px;">Paciente de FRENTE en apoyo unipodal. Realiza sentadilla a 1 pierna (> 45°): captura picos de valgo dinámico (FPPA), caída pélvica e inclinación lateral de tronco. Evalúa ambos lados antes de guardar.</div>' +
+        '<div style="display:flex;gap:8px;">' + emsSelLado_('ems-sls-lado').replace('Lado derecho', 'Apoyo: pierna derecha').replace('Lado izquierdo', 'Apoyo: pierna izquierda') +
+        '<button type="button" class="ems-sel" style="width:auto;margin-bottom:8px;cursor:pointer;background:#334155;" onclick="emsReiniciarPrueba_()">↺ Reiniciar</button></div>' +
+        '<div class="ems-tiles"><div class="ems-tile"><small>FPPA Der (°)</small><b id="ems-sls-fd">--</b></div>' +
+        '<div class="ems-tile"><small>FPPA Izq (°)</small><b id="ems-sls-fi">--</b></div>' +
+        '<div class="ems-tile"><small>Pelvis (°)</small><b id="ems-sls-pv">--</b></div>' +
+        '<div class="ems-tile"><small>Tronco (°)</small><b id="ems-sls-tr">--</b></div></div>' +
+        '<div class="ems-sub" id="ems-sls-sub">FPPA ≤ 10° óptimo · > 15° valgo alto · Pelvis ≤ 5° estable</div>';
+    },
+    reiniciar: function () {
+      ['ems-sls-fd', 'ems-sls-fi', 'ems-sls-pv', 'ems-sls-tr'].forEach(function (id) { emsTxt_(id, '--', '#f8fafc'); });
+      emsTxt_('ems-sls-sub', 'FPPA ≤ 10° óptimo · > 15° valgo alto · Pelvis ≤ 5° estable');
+    },
+    procesar: function (L) {
+      const ar = emsAspecto_(), lado = emsLadoSel_('ems-sls-lado') || 'der';
+      const S = EMS.meta.sls = EMS.meta.sls || { der: undefined, izq: undefined, pelvis: undefined, tronco: undefined, yBase: {} };
+      const pintarOut = function () {
+        const out = {};
+        if (S.der !== undefined) { out.ems_sls_fppa_der = S.der; emsTxt_('ems-sls-fd', (S.der > 0 ? '+' : '') + S.der.toFixed(1) + '°', Math.abs(S.der) <= 10 ? '#16a34a' : (Math.abs(S.der) <= 15 ? '#fbbf24' : '#f87171')); }
+        if (S.izq !== undefined) { out.ems_sls_fppa_izq = S.izq; emsTxt_('ems-sls-fi', (S.izq > 0 ? '+' : '') + S.izq.toFixed(1) + '°', Math.abs(S.izq) <= 10 ? '#16a34a' : (Math.abs(S.izq) <= 15 ? '#fbbf24' : '#f87171')); }
+        if (S.pelvis !== undefined) { out.ems_sls_caida_pelvica_deg = S.pelvis; emsTxt_('ems-sls-pv', (S.pelvis > 0 ? '+' : '') + S.pelvis.toFixed(1) + '°', Math.abs(S.pelvis) <= 5 ? '#16a34a' : (Math.abs(S.pelvis) <= 8 ? '#fbbf24' : '#f87171')); }
+        if (S.tronco !== undefined) { out.ems_sls_tronco_deg = S.tronco; emsTxt_('ems-sls-tr', (S.tronco > 0 ? '+' : '') + S.tronco.toFixed(1) + '°', Math.abs(S.tronco) <= 6 ? '#16a34a' : '#fbbf24'); }
+        return out;
+      };
+      const idx = lado === 'der' ? [24, 26, 28] : [23, 25, 27];
+      if (!emsVis_(L[23], L[24], L[idx[1]], L[idx[2]])) return pintarOut();
+      const vista = emsVista_(L, ar);
+      if (vista === 'lateral') { emsTxt_('ems-sls-sub', '⚠️ Coloca al paciente de FRENTE para medir FPPA y caída pélvica.'); return pintarOut(); }
+      const ci = emsPt_(L[23], ar), cd = emsPt_(L[24], ar), sm = Math.sign(ci.x - cd.x);
+      if (sm === 0) return pintarOut();
+      const yMid = (L[23].y + L[24].y) / 2;
+      if (S.yBase[lado] === undefined || yMid < S.yBase[lado]) S.yBase[lado] = yMid;
+      const descendiendo = (EMS.fuente === 'FOTO') || (yMid - S.yBase[lado] >= 0.025);
+      const q = idx.map(function (n) { return emsPt_(L[n], ar); });
+      const fppa = Math.max(-90, Math.min(90, emsRound1_(emsFPPA_(q[0], q[1], q[2], lado === 'der' ? sm : -sm))));
+      const dxC = Math.abs(ci.x - cd.x);
+      const pelv = dxC > 0.03 ? Math.max(-45, Math.min(45, emsRound1_(Math.atan2(cd.y - ci.y, dxC) * 180 / Math.PI))) : null;
+      let trLat = null;
+      if (emsVis_(L[11], L[12])) {
+        const hm = { x: (emsPt_(L[11], ar).x + emsPt_(L[12], ar).x) / 2, y: (L[11].y + L[12].y) / 2 };
+        const cm = { x: (ci.x + cd.x) / 2, y: (ci.y + cd.y) / 2 };
+        if (cm.y - hm.y > 0.04) trLat = Math.max(-45, Math.min(45, emsRound1_(Math.atan2(hm.x - cm.x, cm.y - hm.y) * 180 / Math.PI)));
+      }
+      if (descendiendo) {
+        const cf = emsRing_('sls-f-' + lado, fppa);
+        if (cf !== null && (S[lado] === undefined || Math.abs(cf) > Math.abs(S[lado]))) S[lado] = emsRound1_(cf);
+        if (pelv !== null) { const cp = emsRing_('sls-p', pelv); if (cp !== null && (S.pelvis === undefined || Math.abs(cp) > Math.abs(S.pelvis))) S.pelvis = emsRound1_(cp); }
+        if (trLat !== null) { const ct = emsRing_('sls-t', trLat); if (ct !== null && (S.tronco === undefined || Math.abs(ct) > Math.abs(S.tronco))) S.tronco = emsRound1_(ct); }
+        emsTxt_('ems-sls-sub', '✅ Capturando pico en descenso (' + (lado === 'der' ? 'Derecha' : 'Izquierda') + ': ' + fppa.toFixed(1) + '°)');
+      } else {
+        emsTxt_('ems-sls-sub', '⬇️ Desciende en sentadilla unipodal (' + (lado === 'der' ? 'Der' : 'Izq') + ') para fijar pico FPPA…');
+      }
+      return pintarOut();
+    }
+  },
+
+  WBLT: {
+    etiqueta: '🦶 WBLT Tobillo', titulo: 'WBLT · Dorsiflexión de Tobillo en Carga (Vista Sagital)',
+    campos: ['ems_wblt_grados_der', 'ems_wblt_grados_izq'],
+    hud: function () {
+      return '<div class="ems-sub" style="margin-bottom:8px;">Paciente de PERFIL llevando la rodilla hacia adelante sin despegar el talón. Mide la inclinación tibial respecto a la vertical (°) y vuelca automáticamente al bloque WBLT.</div>' +
+        '<div style="display:flex;gap:8px;">' + emsSelLado_('ems-wb-lado') +
+        '<button type="button" class="ems-sel" style="width:auto;margin-bottom:8px;cursor:pointer;background:#334155;" onclick="emsReiniciarPrueba_()">↺ Reiniciar</button></div>' +
+        '<div class="ems-tiles"><div class="ems-tile"><small>Actual (°)</small><b id="ems-wb-v">--°</b></div>' +
+        '<div class="ems-tile"><small>Pico Der (°)</small><b id="ems-wb-d">--°</b></div>' +
+        '<div class="ems-tile"><small>Pico Izq (°)</small><b id="ems-wb-i">--°</b></div>' +
+        '<div class="ems-tile"><small>Asimetría Δ</small><b id="ems-wb-dif">--°</b></div></div>' +
+        '<div class="ems-sub" id="ems-wb-sub">Meta clínica: ≥ 35° bilateral y asimetría Δ ≤ 5°.</div>';
+    },
+    reiniciar: function () {
+      ['ems-wb-v', 'ems-wb-d', 'ems-wb-i', 'ems-wb-dif'].forEach(function (id) { emsTxt_(id, '--°', '#f8fafc'); });
+      emsTxt_('ems-wb-sub', 'Meta clínica: ≥ 35° bilateral y asimetría Δ ≤ 5°.');
+    },
+    procesar: function (L) {
+      const ar = emsAspecto_(), lado = emsLadoSel_('ems-wb-lado') || 'der';
+      const W = EMS.meta.wb = EMS.meta.wb || {};
+      const idx = lado === 'der' ? [26, 28] : [25, 27]; // rodilla, tobillo
+      if (emsVis_(L[idx[0]], L[idx[1]])) {
+        const rod = emsPt_(L[idx[0]], ar), tob = emsPt_(L[idx[1]], ar);
+        const dy = tob.y - rod.y;
+        if (dy > 0.04) {
+          const deg = Math.max(0, Math.min(70, emsRound1_(Math.atan2(Math.abs(rod.x - tob.x), dy) * 180 / Math.PI)));
+          emsTxt_('ems-wb-v', deg.toFixed(1) + '°', deg >= 35 ? '#16a34a' : (deg >= 30 ? '#fbbf24' : '#f87171'));
+          const c = emsRing_('wb-' + lado, deg);
+          if (c !== null && (W[lado] === undefined || c > W[lado])) W[lado] = emsRound1_(c);
+        }
+      } else {
+        emsTxt_('ems-wb-v', '--°');
+      }
+      const out = {};
+      if (W.der !== undefined) { out.ems_wblt_grados_der = W.der; emsTxt_('ems-wb-d', W.der.toFixed(1) + '°', W.der >= 35 ? '#16a34a' : '#f87171'); }
+      if (W.izq !== undefined) { out.ems_wblt_grados_izq = W.izq; emsTxt_('ems-wb-i', W.izq.toFixed(1) + '°', W.izq >= 35 ? '#16a34a' : '#f87171'); }
+      if (W.der !== undefined && W.izq !== undefined) {
+        const dif = emsRound1_(Math.abs(W.der - W.izq));
+        emsTxt_('ems-wb-dif', dif.toFixed(1) + '°', dif <= 5 ? '#16a34a' : '#f87171');
+        emsTxt_('ems-wb-sub', (dif > 5 || W.der < 35 || W.izq < 35) ? '⚠️ Restricción o asimetría dorsiflexión (Δ ' + dif + '°)' : '✅ Dorsiflexión bilateral óptima (≥ 35° y Δ ≤ 5°)');
+      }
+      return out;
     }
   },
 
@@ -344,27 +715,29 @@ var EMS_PRUEBAS = {
   },
 
   DROPJUMP: {
-    etiqueta: '⚡ Drop Jump Test', titulo: 'Drop Jump · mecánica de aterrizaje',
-    campos: ['ems_dj_flexion_max_grados', 'ems_dj_valgo_indice'],
+    etiqueta: '⚡ Drop Jump Test', titulo: 'Drop Jump Bilateral · Flexión y Valgo D/I',
+    campos: ['ems_dj_flexion_max_grados', 'ems_dj_valgo_indice', 'ems_dj_valgo_der', 'ems_dj_valgo_izq'],
     hud: function () {
-      return '<div class="ems-sub" style="margin-bottom:8px;">Una sola cámara mide bien UNA cosa por toma: de PERFIL → flexión máxima de rodilla · de FRENTE → índice de valgo. Haz una toma de cada una (se guardan juntas). Pulsa ↺ antes de cada salto.</div>' +
+      return '<div class="ems-sub" style="margin-bottom:8px;">De PERFIL → flexión máxima de rodilla · de FRENTE → valgo bilateral D/I (conservando el peor lado en el índice). Pulsa ↺ antes de cada salto.</div>' +
         '<div style="display:flex;justify-content:flex-end;margin-bottom:8px;"><button type="button" class="ems-sel" style="width:auto;margin-bottom:0;cursor:pointer;background:#334155;" onclick="emsReiniciarPrueba_()">↺ Nuevo salto</button></div>' +
-        '<div class="ems-tiles"><div class="ems-tile"><small>Flexión máx. (°) · perfil</small><b id="ems-dj-f">--</b></div>' +
-        '<div class="ems-tile"><small>Índice de valgo (°) · frente</small><b id="ems-dj-v">--</b></div>' +
-        '<div class="ems-tile"><small>Estado</small><b id="ems-dj-i">Esperando…</b></div></div>';
+        '<div class="ems-tiles"><div class="ems-tile"><small>Flexión máx. (°)</small><b id="ems-dj-f">--</b></div>' +
+        '<div class="ems-tile"><small>Valgo Der (°)</small><b id="ems-dj-vd">--</b></div>' +
+        '<div class="ems-tile"><small>Valgo Izq (°)</small><b id="ems-dj-vi">--</b></div>' +
+        '<div class="ems-tile"><small>Peor / Estado</small><b id="ems-dj-v">--</b></div></div>' +
+        '<div class="ems-sub" id="ems-dj-i">Esperando salto…</div>';
     },
-    reiniciar: function () { emsTxt_('ems-dj-f', '--', '#f8fafc'); emsTxt_('ems-dj-v', '--', '#f8fafc'); emsTxt_('ems-dj-i', 'Esperando…', '#38bdf8'); },
+    reiniciar: function () { emsTxt_('ems-dj-f', '--', '#f8fafc'); emsTxt_('ems-dj-vd', '--', '#f8fafc'); emsTxt_('ems-dj-vi', '--', '#f8fafc'); emsTxt_('ems-dj-v', '--', '#f8fafc'); emsTxt_('ems-dj-i', 'Esperando…', '#38bdf8'); },
     procesar: function (L) {
       const ar = emsAspecto_(), vista = emsVista_(L, ar);
       const piernas = [{ der: true, i: [24, 26, 28, 30, 32] }, { der: false, i: [23, 25, 27, 29, 31] }].filter(function (p) { return emsVis_(L[p.i[0]], L[p.i[1]], L[p.i[2]]); });
       if (!piernas.length) return {};
       const D = EMS.meta.dj = EMS.meta.dj || {};
 
-      // Fase de aterrizaje: la cadera baja ≥ 4 % del alto de imagen respecto de su punto más alto de la toma
+      // Fase de aterrizaje: la cadera baja ≥ 4 % del alto de imagen respecto de su punto más alto de la toma (en foto fija se acepta)
       const hips = [L[23], L[24]].filter(function (p) { return emsVis_(p); });
       if (hips.length) {
         const yc = emsRing_('dj-y', hips.reduce(function (s, p) { return s + p.y; }, 0) / hips.length);
-        if (yc !== null) { if (D.yMin === undefined || yc < D.yMin) D.yMin = yc; D.aterrizando = (yc - D.yMin) >= 0.04; }
+        if (yc !== null) { if (D.yMin === undefined || yc < D.yMin) D.yMin = yc; D.aterrizando = (EMS.fuente === 'FOTO') || (yc - D.yMin) >= 0.04; }
       }
 
       if (vista !== 'frontal') {                                         // PERFIL / oblicua → flexión de rodilla (pierna mejor vista)
@@ -376,17 +749,18 @@ var EMS_PRUEBAS = {
           const c = emsRing_('dj-f', f);
           if (c !== null && (D.flex === undefined || c > D.flex)) D.flex = c;
         }
-      } else if (D.aterrizando) {                                        // FRENTE → valgo dinámico (FPPA) durante y después del aterrizaje
+      } else if (D.aterrizando) {                                        // FRENTE → valgo dinámico bilateral (FPPA Der / Izq por separado)
         const ci = emsPt_(L[23], ar), cd = emsPt_(L[24], ar), sm = Math.sign(ci.x - cd.x);
         if (sm !== 0) {
-          let mejor = null;
           piernas.forEach(function (p) {
             const q = p.i.slice(0, 3).map(function (n) { return emsPt_(L[n], ar); });
             const v = emsFPPA_(q[0], q[1], q[2], p.der ? sm : -sm);
-            if (mejor === null || Math.abs(v) > Math.abs(mejor)) mejor = v;
+            const key = p.der ? 'valgoDer' : 'valgoIzq';
+            const c = emsRing_('dj-' + key, v);
+            if (c !== null && (D[key] === undefined || Math.abs(c) > Math.abs(D[key]))) D[key] = Math.max(-90, Math.min(90, emsRound1_(c)));
           });
-          const c = emsRing_('dj-v', mejor);
-          if (c !== null && (D.valgo === undefined || Math.abs(c) > Math.abs(D.valgo))) D.valgo = Math.max(-90, Math.min(90, emsRound1_(c)));
+          const cands = [D.valgoDer, D.valgoIzq].filter(function (x) { return x !== undefined; });
+          if (cands.length) D.valgo = cands.reduce(function (a, b) { return Math.abs(b) > Math.abs(a) ? b : a; });
         }
       }
 
@@ -395,11 +769,13 @@ var EMS_PRUEBAS = {
         const f = Math.max(EMS_FLEXION_MIN, Math.min(180, Math.round(D.flex)));
         out.ems_dj_flexion_max_grados = f; emsTxt_('ems-dj-f', f + '°', f >= 60 ? '#16a34a' : '#fbbf24');
       }
+      if (D.valgoDer !== undefined) { out.ems_dj_valgo_der = D.valgoDer; emsTxt_('ems-dj-vd', (D.valgoDer > 0 ? '+' : '') + D.valgoDer.toFixed(1) + '°', Math.abs(D.valgoDer) <= 10 ? '#16a34a' : (Math.abs(D.valgoDer) <= 15 ? '#fbbf24' : '#f87171')); }
+      if (D.valgoIzq !== undefined) { out.ems_dj_valgo_izq = D.valgoIzq; emsTxt_('ems-dj-vi', (D.valgoIzq > 0 ? '+' : '') + D.valgoIzq.toFixed(1) + '°', Math.abs(D.valgoIzq) <= 10 ? '#16a34a' : (Math.abs(D.valgoIzq) <= 15 ? '#fbbf24' : '#f87171')); }
       if (D.valgo !== undefined) {
         out.ems_dj_valgo_indice = D.valgo;
         emsTxt_('ems-dj-v', (D.valgo > 0 ? '+' : '') + D.valgo.toFixed(1) + '°', Math.abs(D.valgo) <= 10 ? '#16a34a' : '#f87171');
       }
-      emsTxt_('ems-dj-i', (out.ems_dj_flexion_max_grados !== undefined || out.ems_dj_valgo_indice !== undefined) ? '📸 Capturado' :
+      emsTxt_('ems-dj-i', (out.ems_dj_flexion_max_grados !== undefined || out.ems_dj_valgo_indice !== undefined) ? '📸 Capturado (peor lado y bilateral)' :
         (D.aterrizando ? 'Amortiguando…' : (vista === 'frontal' ? 'Vista: frente · salta' : (vista === 'lateral' ? 'Vista: perfil · salta' : 'Esperando salto…'))),
         (out.ems_dj_flexion_max_grados !== undefined || out.ems_dj_valgo_indice !== undefined) ? '#16a34a' : '#38bdf8');
       return out;
@@ -482,7 +858,14 @@ function emsCargarLibrerias_() {
       // GPU primero; si el dispositivo no la soporta, se cae a CPU (más lento pero funciona)
       return emsConTiempo_(emsCrearPose_('GPU').catch(function (e) { console.warn('EMS: GPU no disponible, usando CPU.', e); return emsCrearPose_('CPU'); }), 90000, 'modelo de IA');
     })
-    .then(function (pl) { EMS.pose = pl; EMS.ultimoTs = 0; EMS.du = null; EMS.modoPose = 'VIDEO'; EMS.cargada = true; })
+    .then(function (pl) {
+      if (typeof EVAL_MONTADO !== 'undefined' && !EVAL_MONTADO) {
+        try { if (pl && typeof pl.close === 'function') pl.close(); } catch (eC) {}
+        EMS.cargando = null; EMS.cargada = false;
+        return;
+      }
+      EMS.pose = pl; EMS.ultimoTs = 0; EMS.du = null; EMS.modoPose = 'VIDEO'; EMS.cargada = true;
+    })
     .catch(function (e) { EMS.cargando = null; throw e; });       // si falla, se puede reintentar
   return EMS.cargando;
 }
@@ -490,11 +873,11 @@ function emsCargarLibrerias_() {
 /* ---------- Interfaz: modal premium con pestañas (se crea la primera vez que se abre) ---------- */
 function emsCrearModal_() {
   if (document.getElementById('ems-modal')) return;
-  const css = document.createElement('style');
+  const css = document.createElement('style'); css.id = 'ems-modal-css';
   css.textContent =
     '.ems-btn-abrir{width:100%;padding:13px 16px;border:0;border-radius:12px;font-weight:800;font-size:14px;cursor:pointer;color:#fff;letter-spacing:.2px;background:linear-gradient(135deg,#1d4ed8,#0ea5e9 60%,#22d3ee);box-shadow:0 4px 14px rgba(14,165,233,.45)}' +
-    '.ems-btn-abrir:active{transform:scale(.98)}.ems-estado{display:block;margin-top:6px;font-size:12px;color:#64748b;line-height:1.5}.ems-estado b{color:#16a34a}' +
-    'details.ems-grupo{grid-column:1/-1;margin-top:6px;border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px}details.ems-grupo summary{cursor:pointer;font-weight:700;font-size:13px}' +
+    '.ems-btn-abrir:active{transform:scale(.98)}.ems-estado{display:block;margin-top:6px;font-size:12px;color:#94a3b8;line-height:1.5}.ems-estado b{color:#4ade80}' +
+    'details.ems-grupo{grid-column:1/-1;margin-top:6px;border:1px solid #334155;border-radius:12px;padding:8px 10px;background:rgba(2,6,23,.35)}details.ems-grupo summary{cursor:pointer;font-weight:700;font-size:13px;color:#e2e8f0}' +
     '.ems-grupo-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}' +
     '#ems-modal{position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.9);display:none;align-items:center;justify-content:center;padding:10px}#ems-modal.ems-abierto{display:flex}' +
     '#ems-caja{width:100%;max-width:880px;max-height:100%;overflow:auto;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:14px;font-family:system-ui,-apple-system,sans-serif}' +
@@ -509,6 +892,8 @@ function emsCrearModal_() {
     '#ems-externo{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);display:none;z-index:6;background:#16a34a;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(22,163,74,.45)}' +
     '#ems-visor-badge{position:absolute;top:8px;left:8px;max-width:calc(100% - 122px);z-index:4;background:rgba(15,23,42,.74);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);color:#f8fafc;border:1px solid rgba(56,189,248,.35);border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;font-variant-numeric:tabular-nums}' +
     '#ems-visor-badge.ems-oculto{display:none}' +
+    '#ems-calidad-badge{position:absolute;top:38px;left:8px;max-width:calc(100% - 110px);z-index:4;display:none;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:800;pointer-events:none;background:rgba(15,23,42,.82);border:1px solid #475569;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '#ems-calidad-badge.ems-cal-verde{border-color:#22c55e;color:#86efac}#ems-calidad-badge.ems-cal-amb{border-color:#f59e0b;color:#fde68a}#ems-calidad-badge.ems-cal-rojo{border-color:#ef4444;color:#fecaca}#ems-calidad-badge.ems-oculto{display:none}' +
     '#ems-girar{position:absolute;top:8px;right:8px;z-index:4;background:rgba(15,23,42,.78);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);color:#38bdf8;border:1px solid rgba(56,189,248,.65);border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;cursor:pointer;touch-action:manipulation}' +
     '#ems-overlay-acciones{position:absolute;bottom:8px;left:8px;right:8px;z-index:4;display:flex;flex-direction:column;gap:5px;padding:6px 8px;border-radius:12px;background:rgba(15,23,42,.72);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);border:1px solid rgba(56,189,248,.28);box-sizing:border-box}' +
     '#ems-overlay-acciones.ems-oculto{display:none}' +
@@ -557,6 +942,7 @@ function emsCrearModal_() {
       return '<button type="button" class="ems-tab" role="tab" data-ems="' + id + '">' + EMS_PRUEBAS[id].etiqueta + '</button>'; }).join('') + '</div>' +
     '<div id="ems-visor"><div id="ems-msg"></div><video id="ems-video" autoplay playsinline muted></video><canvas id="ems-canvas" width="640" height="480"></canvas>' +
     '<div id="ems-visor-badge" aria-live="polite"></div>' +
+    '<div id="ems-calidad-badge" aria-live="polite"></div>' +
     '<button id="ems-permitir" type="button">📷 Permitir cámara</button>' +
     '<button id="ems-externo" type="button">🌐 Abrir Hub en pestaña propia</button>' +
     '<button id="ems-girar" type="button" aria-label="Girar cámara">🔄 Girar</button>' +
@@ -565,7 +951,8 @@ function emsCrearModal_() {
       '<div id="ems-ov-ctx" class="ems-ov-fila" style="display:none;"></div>' +
       '<div id="ems-ov-main" class="ems-ov-fila">' +
         '<span id="ems-ov-extras" style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:center;"></span>' +
-        '<button id="ems-capturar-rapido" type="button" aria-label="Capturar y enviar a la historia clínica" disabled>📸 Capturar</button>' +
+        '<button id="ems-btn-evidencia" type="button" class="ems-ov-btn" onclick="emsCapturarEvidenciaLigera_()" aria-label="Capturar evidencia anotada ligera menor a 25 KB">🖼️ Evid. (0/2)</button>' +
+        '<button id="ems-capturar-rapido" type="button" aria-label="Capturar y guardar en la historia clínica" disabled>📸 Capturar</button>' +
       '</div>' +
     '</div></div>' +
     '<div id="ems-barra"></div>' +
@@ -579,7 +966,7 @@ function emsCrearModal_() {
     EMS_ORDEN.map(function (id) { return '<input type="hidden" id="ems-foto-' + id + '">'; }).join('');
   document.body.appendChild(m);
 
-  emsGaleriaConstruir_();                              // 📷 Cámara · 🖼️ Foto · 🎞️ Video
+  emsGaleriaConstruir_();                              // v4.4: 📷 Cámara · 🖼️ Foto · 🎞️ Video
   document.getElementById('ems-cerrar').addEventListener('click', cerrarEscanerEMS);
   document.getElementById('ems-permitir').addEventListener('click', function () { emsIniciarCamara_(); });   // el toque ES el gesto que el navegador exige para volver a mostrar el aviso
   document.getElementById('ems-externo').addEventListener('click', function () { if (emsAbrirHubExterno_()) cerrarEscanerEMS(); });
@@ -590,7 +977,7 @@ function emsCrearModal_() {
     if (!btn) return;
     emsSetSelectOverlay_(btn.getAttribute('data-ov-sel'), btn.getAttribute('data-ov-val'));
   });
-  if (window.MutationObserver) {
+  if (window.MutationObserver) {      // el overlay cede su sitio cuando el visor muestra «Permitir cámara» / «Abrir Hub» (ocupan la misma zona)
     const obsFlot = new MutationObserver(emsSincronizarFlotante_);
     ['ems-permitir', 'ems-externo'].forEach(function (id) { obsFlot.observe(document.getElementById(id), { attributes: true, attributeFilter: ['style'] }); });
   }
@@ -618,12 +1005,13 @@ function emsCrearModal_() {
       }
       EMS.buf = {}; EMS.tk = {}; EMS.r = {};
       emsActualizarGuardar_();
-      if (typeof emsGaleriaRefrescar_ === 'function') emsGaleriaRefrescar_();
+      emsGaleriaRefrescar_();
       emsSincronizarControlesOverlay_();
       emsActualizarBadgeVisor_();
     }
   });   // otro lado/articulación = lecturas nuevas
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && EMS.activo) cerrarEscanerEMS(); });
+  EMS.keyHandler = function (e) { if (e.key === 'Escape' && EMS.activo) cerrarEscanerEMS(); };
+  document.addEventListener('keydown', EMS.keyHandler);
 }
 
 function emsMensaje_(txt) { const e = document.getElementById('ems-msg'); e.textContent = txt || ''; e.style.display = txt ? 'block' : 'none'; }
@@ -636,7 +1024,7 @@ function cambiarModoEMS(id) {
     if (typeof EBA_URL_VIDEO !== 'undefined' && EBA_URL_VIDEO) { try { URL.revokeObjectURL(EBA_URL_VIDEO); } catch (e) {} EBA_URL_VIDEO = ''; }
     if (EMS.activo) emsIniciarCamara_();
   }
-  EMS.prueba = id; EMS.buf = {}; EMS.tk = {}; EMS.meta = {}; EMS.r = {};
+  EMS.prueba = id; EMS.buf = {}; EMS.tk = {}; EMS.meta = {}; EMS.r = {}; emsOneEuroReset_();
   document.querySelectorAll('#ems-tabs .ems-tab').forEach(function (b) {
     const on = b.getAttribute('data-ems') === id; b.classList.toggle('activa', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
     if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -652,7 +1040,7 @@ function cambiarModoEMS(id) {
 function insertarBotonEMS(contenedor, especialidad) {
   if (especialidad !== 'BIOMECANICA') return;
   const d = document.createElement('div');
-  d.className = 'campo-ev'; d.style.gridColumn = '1 / -1';
+  d.id = 'ems-btn-wrap'; d.className = 'campo-ev'; d.style.gridColumn = '1 / -1'; d.setAttribute('data-equipo', 'camara_ia');
   d.innerHTML = '<button type="button" class="ems-btn-abrir" onclick="abrirEscanerEMS()">🎥 Iniciar Eusynergy Movement Scan</button><small id="ems-estado" class="ems-estado"></small>';
   contenedor.insertBefore(d, contenedor.firstChild);
   emsPintarEstado_();
@@ -662,7 +1050,7 @@ function insertarBotonEMS(contenedor, especialidad) {
 function emsGrupoContenedor_(contenedor) {
   let det = contenedor.querySelector('details.ems-grupo');
   if (!det) {
-    det = document.createElement('details'); det.className = 'ems-grupo';
+    det = document.createElement('details'); det.className = 'ems-grupo'; det.setAttribute('data-equipo', 'camara_ia');
     det.innerHTML = '<summary>📊 Resultados del Movement Scan (EMS)</summary><div class="ems-grupo-campos"></div>';
     contenedor.appendChild(det);
   }
@@ -677,6 +1065,7 @@ function emsPintarEstado_() {
     const v = Object.keys(f.valores).map(function (k) { return emsEsc_(f.valores[k]); }).join(' · ');
     return '✔ <b>' + emsEsc_(f.etiqueta) + '</b>: ' + v + (f.fotoBase64 ? ' · 📷 foto lista' : '');
   });
+  if (EMS_SNAPSHOTS.length) filas.push('🖼️ <b>Evidencias ligeras listas:</b> ' + EMS_SNAPSHOTS.length + '/2 (≤ 25 KB)');
   if (EMS_EXT.msg) filas.push(emsEsc_(EMS_EXT.msg));
   e.innerHTML = filas.join('<br>');
 }
@@ -684,10 +1073,12 @@ function emsEsc_(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt
 
 /* ---------- Abrir / cerrar ---------- */
 function abrirEscanerEMS() {
+  if (typeof tbEmsPuedeAbrir_ === 'function' && !tbEmsPuedeAbrir_()) return;     // Post-Op: Hub dinámico bloqueado
   /* v4.4 · Si el marco de Apps Script no delega la cámara, el Hub interno NO puede funcionar: se abre el externo. window.open va en este mismo
      toque (síncrono) para que el navegador no lo trate como ventana emergente no solicitada. */
   if (emsPoliticaCamara_() === false && emsHubExternoDisponible_()) { emsAbrirHubExterno_(); return; }
   emsCrearModal_();
+  if (typeof tbSincronizarFaseEMS_ === 'function') tbSincronizarFaseEMS_(); // la fase del modal sigue al modo de la sesión
   document.getElementById('ems-modal').classList.add('ems-abierto');
   EMS.buf = {}; EMS.tk = {};
   EMS.camError = ''; EMS.pendienteBucle = false;
@@ -732,7 +1123,7 @@ function emsArrancarDeteccion_() {
  *  Según la fase clínica se ocultan las pruebas que cargan o impactan: .req-carga-axial (Overhead Squat, Drop Jump) y
  *  .req-balistico (Drop Jump, EBA). ANTES de ocultar una prueba activa se detiene el escaneo (cancela el bucle y los
  *  tracks de cámara) para que MediaPipe no siga leyendo un visor que quedó sin tamaño ("ROI width and height must be > 0"). */
-var EMS_REQ = { OVERHEAD: ['carga-axial'], DROPJUMP: ['carga-axial', 'balistico'], EBA: ['balistico'] };
+var EMS_REQ = { OVERHEAD: ['carga-axial'], SLS: ['carga-axial'], DROPJUMP: ['carga-axial', 'balistico'], EBA: ['balistico'] };
 var EMS_FASES_OCULTAN = { AGUDA: ['carga-axial', 'balistico'], SUBAGUDA: ['balistico'], RENDIMIENTO: [] };
 function detenerEscaneoFantasmaEMS_() {
   try { cancelAnimationFrame(EMS.raf); } catch (e) { /* nada */ }
@@ -745,10 +1136,9 @@ function emsOcultasPorFase_() {
   var f = (document.getElementById('ems-fase') || {}).value || '';
   var anular = !!(document.getElementById('ems-triage-anular') || {}).checked;
   var req = (!anular && EMS_FASES_OCULTAN[f]) ? EMS_FASES_OCULTAN[f] : [];
-  var ctx = window.EMS_INIT_CTX || {};
-  if (ctx.taBloqueo) req = req.concat(['carga-axial', 'balistico']);
-  if (ctx.soloGonio) return EMS_ORDEN.filter(function (id) { return id !== 'GONIOMETRO'; });
-  return EMS_ORDEN.filter(function (id) { return (EMS_REQ[id] || []).some(function (r) { return req.indexOf(r) >= 0; }); });
+  if ((typeof TB !== 'undefined' && TB && TB.taBloqueo) || (typeof window !== 'undefined' && window.EMS_INIT_CTX && window.EMS_INIT_CTX.taBloqueo)) req = req.concat(['carga-axial', 'balistico']);   // TA ≥ 160/100: no se puede anular desde aquí
+  var solo = ((typeof tbEmsSoloGonio_ === 'function') && tbEmsSoloGonio_()) || !!(typeof window !== 'undefined' && window.EMS_INIT_CTX && window.EMS_INIT_CTX.soloGonio); // goniómetro aislado (ROM / Post-Op): nada más
+  return EMS_ORDEN.filter(function (id) { if (solo) return id !== 'GONIOMETRO'; return (EMS_REQ[id] || []).some(function (r) { return req.indexOf(r) >= 0; }); });
 }
 function emsAplicarTriage_() {
   var ocultas = emsOcultasPorFase_();
@@ -765,12 +1155,14 @@ function emsAplicarTriage_() {
     cambiarModoEMS(ocultas.indexOf('POSTURA') < 0 ? 'POSTURA' : 'GONIOMETRO');
     if (EMS.activo && EMS.cargada) { if (EMS.fuente !== 'CAMARA') emsGaleriaCamara_(); else emsIniciarCamara_(); }  // la cámara se reabre limpia en una prueba permitida
   }
+  if (window.EUS_ERV) { try { window.EUS_ERV.aplicarTriage(); } catch (eErv3) { /* nada */ } }   // v4.4: el bloque .req-balistico sigue el mismo triage
 }
 
 function cerrarEscanerEMS() {
   EMS.activo = false; EMS.gen++;
   cancelAnimationFrame(EMS.raf);
   emsApagarCamara_();
+  if (typeof emsGaleriaCerrar_ === 'function') emsGaleriaCerrar_();   // libera foto / video y restablece el modo de la IA
   const m = document.getElementById('ems-modal'); if (m) m.classList.remove('ems-abierto');
 }
 
@@ -904,7 +1296,7 @@ function emsCuadro_(now, meta) {
 function emsProcesarCuadro_(v) {
   if (v.paused || v.ended || !(v.videoWidth > 0 && v.videoHeight > 0)) return;
   if (EMS.modoPose !== 'VIDEO' || EMS.fuente !== 'CAMARA') return;   // foto / video de la galería llevan su propio bucle
-  const ts = emsTsMonotonico_(); EMS.ultimoTs = ts;
+  const ts = emsTsMonotonico_(); EMS.ultimoTs = ts;                    // reloj ÚNICO y estrictamente creciente (compartido con la galería)
   let res = null;
   try { res = EMS.pose.detectForVideo(v, ts); } catch (e) { console.error('EMS pose:', e); return; }
   emsResultados_({ image: v, poseLandmarks: (res && res.landmarks && res.landmarks[0]) ? res.landmarks[0] : null });
@@ -921,17 +1313,23 @@ function emsResultados_(res, reps) {
   ctx.drawImage(res.image, 0, 0, cv.width, cv.height);
   let out = null;
   if (res.poseLandmarks) {
+    const tSec = (EMS.tProc > 0 ? EMS.tProc : performance.now() / 1000);
+    const lms = (EMS.fuente === 'FOTO' || reps >= 7) ? res.poseLandmarks : emsOneEuroFiltrarLandmarks_(res.poseLandmarks, tSec);
+    const fpsEst = emsFpsEnVivo_(tSec);
+    emsPintarCalidad_(emsEvaluarCalidad_(lms, EMS.prueba, emsAspecto_(), fpsEst));
     if (!EMS.du || EMS.duCtx !== ctx) { EMS.du = new EMS.mp.DrawingUtils(ctx); EMS.duCtx = ctx; }
-    EMS.du.drawConnectors(res.poseLandmarks, EMS.mp.PoseLandmarker.POSE_CONNECTIONS, { color: '#ffffff', lineWidth: 2 });
-    EMS.du.drawLandmarks(res.poseLandmarks, { color: '#38bdf8', lineWidth: 2, radius: 4 });
-    try { out = EMS_PRUEBAS[EMS.prueba].procesar(res.poseLandmarks); } catch (e) { console.error('EMS procesar:', e); }
+    EMS.du.drawConnectors(lms, EMS.mp.PoseLandmarker.POSE_CONNECTIONS, { color: '#ffffff', lineWidth: 2 });
+    EMS.du.drawLandmarks(lms, { color: '#38bdf8', lineWidth: 2, radius: 4 });
+    try { out = EMS_PRUEBAS[EMS.prueba].procesar(lms); } catch (e) { console.error('EMS procesar:', e); }
+  } else {
+    emsPintarCalidad_(emsEvaluarCalidad_(null, EMS.prueba, emsAspecto_(), 30));
   }
   const ahora = Date.now();
   if (out) Object.keys(out).forEach(function (k) {
     const v = out[k];
     if (typeof v !== 'number' || !isFinite(v)) return;
     const b = EMS.buf[k] = EMS.buf[k] || [];
-    for (let q = 0; q < (reps > 1 ? reps : 1); q++) { b.push(v); if (b.length > 7) b.shift(); }
+    for (let q = 0; q < (reps > 1 ? reps : 1); q++) { b.push(v); if (b.length > 7) b.shift(); }   // foto / fotograma en pausa: 7 lecturas idénticas = mediana lista
     EMS.tk[k] = ahora;
   });
   emsActualizarGuardar_();
@@ -952,12 +1350,13 @@ function emsActualizarGuardar_() {
   const listo = Object.keys(emsLeer_(EMS_PRUEBAS[EMS.prueba])).length > 0;
   const b = document.querySelector('.ems-guardar[data-ems="' + EMS.prueba + '"]');
   if (b) b.disabled = !listo;
-  const f = document.getElementById('ems-capturar-rapido');
+  const f = document.getElementById('ems-capturar-rapido');       // el disparador flotante se habilita y deshabilita junto con «Guardar en Historia Clínica»
   if (f) f.disabled = !(listo && emsFlotanteSeguro_());
-  if (!EMS.activo) emsAviso_('');
+  if (!EMS.activo) emsAviso_('');                                 // al abrir/cerrar el escáner no queda un aviso viejo sobre el visor
 }
 
 /* ---------- v4.6 (Lote C · #1) · Overlay flotante unificado sobre #ems-visor para los 9 módulos ---------- */
+/** Seguridad anti-iatrogenia: el overlay está siempre a la vista, así que NUNCA guarda una prueba oculta por triage. */
 function emsFlotanteSeguro_() { return emsOcultasPorFase_().indexOf(EMS.prueba) < 0; }
 function emsSincronizarFlotante_() {
   const p = document.getElementById('ems-permitir'), x = document.getElementById('ems-externo');
@@ -966,6 +1365,8 @@ function emsSincronizarFlotante_() {
   if (ov) ov.classList.toggle('ems-oculto', tapado);
   const bg = document.getElementById('ems-visor-badge');
   if (bg) bg.classList.toggle('ems-oculto', tapado);
+  const cb = document.getElementById('ems-calidad-badge');
+  if (cb) cb.classList.toggle('ems-oculto', tapado);
   const f = document.getElementById('ems-capturar-rapido');
   if (f) f.classList.toggle('ems-oculto', tapado);
 }
@@ -1009,7 +1410,11 @@ function emsRenderOverlayAcciones_() {
   }
 
   let html = '';
-  if (id === 'GONIOMETRO') {
+  if (id === 'POSTURA') {
+    html = '<button type="button" class="ems-ov-btn" data-ov-sel="ems-po-plano" data-ov-val="FRONTAL">Frontal</button>' +
+      '<button type="button" class="ems-ov-btn" data-ov-sel="ems-po-plano" data-ov-val="SAGITAL">Sagital (CVA)</button>' +
+      '<button type="button" class="ems-ov-btn" onclick="emsReiniciarPrueba_()" aria-label="Reiniciar postura">↺</button>';
+  } else if (id === 'GONIOMETRO') {
     const curG = emsLadoSel_('ems-gonio-art');
     html = '<select id="ems-ov-gonio-art" class="ems-ov-sel" aria-label="Articulación">' +
       Object.keys(EMS_ARTICULACIONES).map(function (k) {
@@ -1017,7 +1422,16 @@ function emsRenderOverlayAcciones_() {
       }).join('') + '</select>';
   } else if (id === 'OVERHEAD') {
     html = '<button type="button" class="ems-ov-btn" data-ov-sel="ems-oh-lado" data-ov-val="der">Der</button>' +
-      '<button type="button" class="ems-ov-btn" data-ov-sel="ems-oh-lado" data-ov-val="izq">Izq</button>';
+      '<button type="button" class="ems-ov-btn" data-ov-sel="ems-oh-lado" data-ov-val="izq">Izq</button>' +
+      '<button type="button" class="ems-ov-btn" onclick="emsReiniciarPrueba_()" aria-label="Reiniciar OHS">↺</button>';
+  } else if (id === 'SLS') {
+    html = '<button type="button" class="ems-ov-btn" data-ov-sel="ems-sls-lado" data-ov-val="der">Apoyo Der</button>' +
+      '<button type="button" class="ems-ov-btn" data-ov-sel="ems-sls-lado" data-ov-val="izq">Apoyo Izq</button>' +
+      '<button type="button" class="ems-ov-btn" onclick="emsReiniciarPrueba_()" aria-label="Reiniciar SLS">↺</button>';
+  } else if (id === 'WBLT') {
+    html = '<button type="button" class="ems-ov-btn" data-ov-sel="ems-wb-lado" data-ov-val="der">Der</button>' +
+      '<button type="button" class="ems-ov-btn" data-ov-sel="ems-wb-lado" data-ov-val="izq">Izq</button>' +
+      '<button type="button" class="ems-ov-btn" onclick="emsReiniciarPrueba_()" aria-label="Reiniciar WBLT">↺</button>';
   } else if (id === 'YBALANCE') {
     html = '<button type="button" class="ems-ov-btn" data-ov-sel="ems-yb-lado" data-ov-val="der">Der</button>' +
       '<button type="button" class="ems-ov-btn" data-ov-sel="ems-yb-lado" data-ov-val="izq">Izq</button>' +
@@ -1052,7 +1466,9 @@ function emsRenderOverlayAcciones_() {
   }
   ext.innerHTML = html;
 
-  cap.textContent = id === 'EBA' ? '📸 Guardar' : '📸 Capturar';
+  const esGonioRom = (id === 'GONIOMETRO' && typeof TB !== 'undefined' && TB && TB.gonioDestino);
+  cap.textContent = id === 'EBA' ? '📸 Guardar' : (esGonioRom ? '📸 Guardar ROM' : '📸 Capturar');
+
   emsSincronizarControlesOverlay_();
   emsSincronizarFlotante_();
   emsActualizarBadgeVisor_();
@@ -1091,13 +1507,18 @@ function emsActualizarBadgeVisor_() {
   const id = EMS.prueba, tx = function (eid) { const el = document.getElementById(eid); return el ? el.textContent : ''; };
   let txt = '';
   if (id === 'POSTURA') {
-    const h = tx('ems-po-h') || '--', c = tx('ems-po-c') || '--';
-    txt = (h === '--' && c === '--') ? '🧍 Postura · enfoca de frente' : ('H: ' + h.split(' ')[0] + ' · C: ' + c.split(' ')[0]);
+    const pl = emsLadoSel_('ems-po-plano') || 'FRONTAL';
+    if (pl === 'SAGITAL') txt = '🧍 Sagital · CVA ' + (tx('ems-po-cva') || '--') + ' · Tr ' + (tx('ems-po-tr') || '--');
+    else txt = '🧍 Frontal · H ' + (tx('ems-po-h') || '--') + ' · C ' + (tx('ems-po-c') || '--');
   } else if (id === 'GONIOMETRO') {
     const def = EMS_ARTICULACIONES[emsLadoSel_('ems-gonio-art')];
     txt = '📐 ' + (def ? def.n.replace('Derecho', 'Der').replace('Derecha', 'Der').replace('Izquierdo', 'Izq').replace('Izquierda', 'Izq') : 'Goniómetro') + ' · ' + (tx('ems-gonio-v') || '--°');
   } else if (id === 'OVERHEAD') {
-    txt = '🏋️ Squat ' + (emsLadoSel_('ems-oh-lado') === 'izq' ? 'Izq' : 'Der') + ' · ' + (tx('ems-oh-v') || '--°');
+    txt = '🏋️ OHS ' + (emsLadoSel_('ems-oh-lado') === 'izq' ? 'Izq' : 'Der') + ' · Rod ' + (tx('ems-oh-v') || '--') + ' · Tob ' + (tx('ems-oh-tb') || '--');
+  } else if (id === 'SLS') {
+    txt = '🦵 SLS · D ' + (tx('ems-sls-fd') || '--') + ' · I ' + (tx('ems-sls-fi') || '--') + ' · P ' + (tx('ems-sls-pv') || '--');
+  } else if (id === 'WBLT') {
+    txt = '🦶 WBLT · ' + (tx('ems-wb-v') || '--') + ' (D ' + (tx('ems-wb-d') || '--') + ' / I ' + (tx('ems-wb-i') || '--') + ')';
   } else if (id === 'YBALANCE') {
     const comp = tx('ems-yb-comp') || '--%', dir = emsLadoSel_('ems-yb-dir') || 'ANT';
     txt = '⚖️ YBT ' + (emsLadoSel_('ems-yb-lado') === 'izq' ? 'Izq' : 'Der') + ' ' + dir + ' · ' + (comp !== '--%' ? 'Comp ' + comp : (tx('ems-yb-' + dir) || '--'));
@@ -1132,6 +1553,7 @@ function ebaCiclarTecnicaOverlay_() {
   sel.dispatchEvent(new Event('change', { bubbles: true }));
   emsAviso_(sel.value === 'VALIDA' ? '✔ Técnica marcada como válida' : '⚠ Técnica marcada como dudosa', sel.value === 'VALIDA');
 }
+/** Aviso breve SOBRE el visor: la barra #ems-barra queda debajo del visor y obligaría a bajar para leerla. */
 function emsAviso_(txt, ok) {
   const t = document.getElementById('ems-toast'); if (!t) return;
   clearTimeout(EMS.toastT);
@@ -1143,16 +1565,11 @@ function emsAviso_(txt, ok) {
 function emsCapturarRapido_() {
   const f = document.getElementById('ems-capturar-rapido');
   if (!f || f.disabled || !EMS.activo || !emsFlotanteSeguro_()) return;
-  f.disabled = true;
+  f.disabled = true;                                                // anti doble toque: se rehabilita con el siguiente cuadro estable
   try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) { /* sin vibración */ }
   emsBarra_(''); emsAviso_('');
-  const ok = guardarEnHistoriaEMS(EMS.prueba);
-  if (ok) {
-    setTimeout(function () { if (EMS.activo) emsActualizarGuardar_(); }, 600);
-  } else if (EMS.activo) {
-    emsAviso_(document.getElementById('ems-barra').textContent || 'No se pudo enviar el resultado. Intenta de nuevo.');
-    emsActualizarGuardar_();
-  }
+  const ok = guardarEnHistoriaEMS(EMS.prueba);                      // si guarda, cierra el escáner (o envía al opener en el Hub externo)
+  if (!ok && EMS.activo) { emsAviso_(document.getElementById('ems-barra').textContent || 'No se pudo guardar. Intenta de nuevo.'); emsActualizarGuardar_(); }
 }
 
 /* ---------- Guardar en Historia Clínica: valor → input del formulario, frame → variable global + campo oculto ---------- */
@@ -1160,7 +1577,11 @@ function guardarEnHistoriaEMS(id) {
   const p = EMS_PRUEBAS[id], vals = emsLeer_(p);
   if (!Object.keys(vals).length) { emsBarra_('Aún no hay una lectura estable. Mantén la posición un momento.'); return false; }
   const extras = p.extras ? p.extras() : {};
-  const todo = Object.assign({}, vals, extras), faltan = [];
+  const calExtra = (EMS.calidadUlt && isFinite(EMS.calidadUlt.score)) ? { ems_calidad_score: EMS.calidadUlt.score } : {};
+  const todo = Object.assign({}, vals, extras, calExtra), faltan = [];
+  if (EMS.calidadUlt && EMS.calidadUlt.nivel === 'rojo') {
+    emsAviso_('⚠️ Toma guardada con calidad baja (' + EMS.calidadUlt.score + '%): ' + (EMS.calidadUlt.motivos[0] || 'revisa encuadre/luz'));
+  }
   Object.keys(todo).forEach(function (k) { if (!document.getElementById('met-' + k)) faltan.push(k); });
   if (faltan.length) { emsBarra_('⚠️ El formulario no tiene los campos: ' + faltan.join(', ') + ' (¿estás en la especialidad Biomecánica?).'); return false; }
   emsAplicarResultado_(id, todo, Object.assign({ prueba: id }, EMS.meta), emsFotoFrame_());
@@ -1180,6 +1601,7 @@ function emsAplicarResultado_(id, todo, meta, foto) {
   const h = document.getElementById('ems-foto-' + id); if (h) h.value = foto || '';
   const det = document.querySelector('#contenedor-campos-dinamicos details.ems-grupo'); if (det) det.open = true;
   emsPintarEstado_();
+  if (typeof tbAlResultadoEMS_ === 'function') tbAlResultadoEMS_(id, todo, meta);   // v4.4: puente reversible hacia el tablero (ROM, desplegables)
 }
 
 /* ---------- v4.4 · Hub externo: puente por postMessage ----------
@@ -1207,7 +1629,24 @@ function emsAbrirHubExterno_() {
 function emsEnviarInitExterno_() {
   if (!EMS_EXT.win || EMS_EXT.win.closed) return;
   const peso = (typeof ebaPesoBio_ === 'function') ? ebaPesoBio_() : 0;
-  try { EMS_EXT.win.postMessage({ eus: 'EMS_HUB', tipo: 'INIT', peso: peso > 0 ? peso : 0 }, EMS_EXT.origen); } catch (e) { /* la pestaña se cerró */ }
+  const fase = (typeof tbFaseEfectiva_ === 'function') ? tbFaseEfectiva_() : '';
+  const postop = !!(typeof TB !== 'undefined' && TB && TB.postop);
+  const taBloqueo = !!(typeof TB !== 'undefined' && TB && TB.taBloqueo);
+  const soloGonio = (typeof tbEmsSoloGonio_ === 'function') ? tbEmsSoloGonio_() : false;
+  const artGonio = (window.EMS_MODO_SOLO_GONIOMETRO && window.EMS_MODO_SOLO_GONIOMETRO.art) || ((document.getElementById('v21-articulacion') || {}).value || '');
+  try {
+    EMS_EXT.win.postMessage({
+      eus: 'EMS_HUB',
+      tipo: 'INIT',
+      peso: peso > 0 ? peso : 0,
+      fase: fase,
+      triage: fase,
+      postop: postop,
+      taBloqueo: taBloqueo,
+      soloGonio: soloGonio,
+      articulacion: artGonio
+    }, EMS_EXT.origen);
+  } catch (e) { /* la pestaña se cerró */ }
 }
 function emsMensajeExterno_(ev) {
   if (!EMS_EXT.win || ev.source !== EMS_EXT.win || ev.origin !== EMS_EXT.origen) return;
@@ -1223,11 +1662,30 @@ function emsRecibirResultadoExterno_(m) {
   const id = typeof m.id === 'string' ? m.id : '';
   const p = Object.prototype.hasOwnProperty.call(EMS_PRUEBAS, id) ? EMS_PRUEBAS[id] : null;
   if (!p || !m.valores || typeof m.valores !== 'object') return;
+  if (typeof TB !== 'undefined' && TB) {
+    if (TB.postop && id !== 'GONIOMETRO') {
+      emsEstadoExterno_('⛔ Resultado rechazado por seguridad Post-Op: solo se admite Goniómetro aislado en esta sesión.');
+      return;
+    }
+    if (TB.taBloqueo && (id === 'EBA' || id === 'DROPJUMP' || id === 'OVERHEAD' || id === 'SLS')) {
+      emsEstadoExterno_('⛔ Resultado rechazado por alerta hipertensiva (TA ≥ 160/100): pruebas balísticas y de carga axial bloqueadas.');
+      return;
+    }
+    const faseAct = (typeof tbFaseEfectiva_ === 'function') ? tbFaseEfectiva_() : '';
+    if (faseAct === 'AGUDA' && (id === 'EBA' || id === 'DROPJUMP' || id === 'OVERHEAD' || id === 'SLS' || id === 'YBALANCE' || id === 'HURDLE')) {
+      emsEstadoExterno_('⛔ Resultado rechazado por triage en fase AGUDA: prueba dinámica no permitida.');
+      return;
+    }
+  }
+  const valsIn = Object.assign({}, m.valores);
+  if (valsIn.ems_marcha_caida_pelvica_deg !== undefined && valsIn.ems_marcha_caida_pelvica_grados === undefined) {
+    valsIn.ems_marcha_caida_pelvica_grados = valsIn.ems_marcha_caida_pelvica_deg;
+  }
   const def = {}; EMS_CAMPOS_FORMULARIO.forEach(function (c) { def[c.id] = c; });
   const todo = {};
-  Object.keys(m.valores).forEach(function (k) {
+  Object.keys(valsIn).forEach(function (k) {
     const c = Object.prototype.hasOwnProperty.call(def, k) ? def[k] : null; if (!c) return;          // solo campos EMS conocidos
-    const v = m.valores[k];
+    const v = valsIn[k];
     if (c.type === 'select') { if (typeof v === 'string' && c.options.indexOf(v) >= 0) todo[k] = v; }
     else { const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN); if (isFinite(n)) todo[k] = n; }
   });
@@ -1235,6 +1693,16 @@ function emsRecibirResultadoExterno_(m) {
   const faltan = Object.keys(todo).filter(function (k) { return !document.getElementById('met-' + k); });
   if (faltan.length) { emsEstadoExterno_('⚠️ El formulario no tiene los campos: ' + faltan.join(', ') + ' (¿estás en la especialidad Biomecánica?).'); return; }
   const foto = (typeof m.foto === 'string' && m.foto.length <= 1500000 && m.foto.indexOf('data:image/jpeg;base64,') === 0 && /^[A-Za-z0-9+\/=]*$/.test(m.foto.slice(23))) ? m.foto : '';
+  if (Array.isArray(m.snapshots) && m.snapshots.length) {
+    m.snapshots.slice(0, 2).forEach(function (sn) {
+      if (!sn || typeof sn.img !== 'string' || sn.img.indexOf('data:image/jpeg;base64,') !== 0) return;
+      const bLen = Math.floor((sn.img.length - 23) * 0.75);
+      if (bLen > 150 && bLen <= 26000) {
+        if (EMS_SNAPSHOTS.length >= 2) EMS_SNAPSHOTS.shift();
+        EMS_SNAPSHOTS.push({ prueba: String(sn.prueba || id).slice(0, 24), etiqueta: String(sn.etiqueta || '').slice(0, 60), resumen: String(sn.resumen || '').slice(0, 120), calidad: isFinite(Number(sn.calidad)) ? Math.round(Number(sn.calidad)) : null, bytes: bLen, img: sn.img });
+      }
+    });
+  }
   const meta = { prueba: id };
   if (m.meta && typeof m.meta === 'object') Object.keys(m.meta).slice(0, 30).forEach(function (k) { const v = m.meta[k]; if ((typeof v === 'number' && isFinite(v)) || (typeof v === 'string' && v.length <= 60)) meta[k] = v; });
   EMS_EXT.msg = '';
@@ -1518,6 +1986,9 @@ function ebaCambioFps_() {
     { id: 'ems_marcha_paso_izq_s', label: 'Marcha · tiempo de paso izquierdo (s)', type: 'number', step: '0.01', grupo: 'EMS' },
     { id: 'ems_marcha_asimetria_pct', label: 'Marcha · asimetría del tiempo de paso (%)', type: 'number', step: '0.1', grupo: 'EMS' },
     { id: 'ems_marcha_caida_pelvica_grados', label: 'Marcha · caída pélvica en contacto (° · coronal)', type: 'number', step: '0.1', grupo: 'EMS' },
+    { id: 'ems_marcha_contacto_ms', label: 'Marcha · tiempo de apoyo estimado (ms · sagital)', type: 'number', step: '1', grupo: 'EMS' },
+    { id: 'ems_marcha_zancada_cm', label: 'Marcha · longitud de zancada estimada (cm · requiere talla)', type: 'number', step: '1', grupo: 'EMS' },
+    { id: 'ems_marcha_flexion_rodilla_deg', label: 'Marcha · flexión máxima de rodilla en balanceo (°)', type: 'number', step: '1', grupo: 'EMS' },
     { id: 'ems_eba_patron', label: 'EBA · patrón (SJ / CMJ / DROP_JUMP)', type: 'select', options: ['SJ', 'CMJ', 'DROP_JUMP'], grupo: 'EMS' },
     { id: 'ems_eba_metodo', label: 'EBA · método de medición', type: 'select', options: ['VIDEO', 'EN_VIVO'], grupo: 'EMS' },
     { id: 'ems_eba_brazos', label: 'EBA · brazos', type: 'select', options: ['CINTURA', 'LIBRES'], grupo: 'EMS' },
@@ -1698,7 +2169,8 @@ function ebaAbrirProtocolo_() {
     b.addEventListener('click', function () { m.style.display = 'none'; }); caja.appendChild(b);
     m.appendChild(caja);
     m.addEventListener('click', function (e) { if (e.target === m) m.style.display = 'none'; });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.style.display !== 'none') { m.style.display = 'none'; e.stopPropagation(); } }, true);
+    EMS.ebaKeyHandler = function (e) { if (e.key === 'Escape' && m.style.display !== 'none') { m.style.display = 'none'; e.stopPropagation(); } };
+    document.addEventListener('keydown', EMS.ebaKeyHandler, true);
     document.body.appendChild(m);
   }
   m.style.display = 'flex';
@@ -1713,6 +2185,9 @@ function obtenerFotosEMS() { return EMS_FOTOS; }       // para enviarlas a Codig
 /** Llamar tras guardar la evaluación (o al cambiar de paciente) para no arrastrar fotos a otro paciente. */
 function limpiarCapturaEMS() {
   EMS_FOTOS = {};
+  EMS_SNAPSHOTS = [];
+  emsOneEuroReset_();
+  emsActualizarBtnEvidencia_();
   EMS_ORDEN.forEach(function (id) { const h = document.getElementById('ems-foto-' + id); if (h) h.value = ''; });
   emsPintarEstado_();
 }
@@ -1811,7 +2286,7 @@ async function emsGaleriaCamara_() {
   emsReiniciarPrueba_(); emsIniciarCamara_();
 }
 function emsGaleriaCerrar_() {
-  emsLiberarMediaGaleria_(); EMS.fuente = 'CAMARA';
+  emsLiberarMediaGaleria_(); EMS.fuente = 'CAMARA'; emsOneEuroReset_(); emsOneEuroReset_(); emsOneEuroReset_();
   if (EMS.pose && EMS.modoPose !== 'VIDEO') emsAsegurarModoPose_('VIDEO').catch(function () {});
   emsGaleriaEstado_('📷 Cámara en vivo');
 }
@@ -1940,7 +2415,7 @@ function emsGaleriaMarchaRetroceso_(v) {
  *  Solo se acepta INIT/RECIBIDO de window.opener y de un origen de Google Apps Script; los resultados se envían ÚNICAMENTE a ese origen.
  * ============================================================================================ */
 (function () {
-  var ORIGENES_OK = [/^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/, /^https:\/\/script\.google\.com$/];
+  var ORIGENES_OK = [/^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/, /^https:\/\/script\.google\.com$/, /^https:\/\/eusynergyhealthtech-llc\.github\.io$/];
   var opener = null; try { opener = window.opener; } catch (e) {}
   var origenSistema = '', conectado = false, enviados = {};
   var $ = function (id) { return document.getElementById(id); };
@@ -1992,17 +2467,23 @@ function emsGaleriaMarchaRetroceso_(v) {
   window.guardarEnHistoriaEMS = function (id) {
     var p = EMS_PRUEBAS[id], vals = emsLeer_(p);
     if (!Object.keys(vals).length) { emsBarra_('Aún no hay una lectura estable. Mantén la posición un momento.'); return false; }
-    var todo = Object.assign({}, vals, p.extras ? p.extras() : {});
+    var calExtra = (EMS.calidadUlt && isFinite(EMS.calidadUlt.score)) ? { ems_calidad_score: EMS.calidadUlt.score } : {};
+    var todo = Object.assign({}, vals, p.extras ? p.extras() : {}, calExtra);
+    if (EMS.calidadUlt && EMS.calidadUlt.nivel === 'rojo') {
+      emsAviso_('⚠️ Toma enviada con calidad baja (' + EMS.calidadUlt.score + '%): ' + (EMS.calidadUlt.motivos[0] || 'revisa encuadre/luz'));
+    }
     if (!conectado || !opener || opener.closed) {
       var msgNo = '⚠️ No hay conexión con el sistema (¿se cerró o se recargó la pestaña de la historia clínica?). Vuelve a abrir el escáner desde la historia clínica.';
       barra(msgNo, true); emsBarra_(msgNo); return false;
     }
     var foto = emsFotoFrame_();
+    var snaps = EMS_SNAPSHOTS.slice(0, 2);
     try {
-      opener.postMessage({ eus: 'EMS_HUB', tipo: 'RESULTADO', id: id, valores: todo, meta: Object.assign({ prueba: id }, EMS.meta), foto: foto }, origenSistema);
+      opener.postMessage({ eus: 'EMS_HUB', tipo: 'RESULTADO', id: id, valores: todo, meta: Object.assign({ prueba: id }, EMS.meta), foto: foto, snapshots: snaps }, origenSistema);
       enviados[id] = true;
+      if (snaps.length) { EMS_SNAPSHOTS = []; emsActualizarBtnEvidencia_(); }
       var nombre = p.etiqueta.replace(/^\S+\s/, '');
-      barra('📤 «' + nombre + '» enviado al sistema…', false);
+      barra('📤 «' + nombre + '» enviado al sistema…' + (snaps.length ? ' (+' + snaps.length + ' evid.)' : ''), false);
       emsAviso_('📤 «' + nombre + '» enviado a la historia clínica.', true);
       return true;
     } catch (e) {
