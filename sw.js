@@ -1,9 +1,9 @@
-/* EuSynergy HealthTech · Service Worker (2026.12.23-pwa4)
+/* EuSynergy HealthTech · Service Worker (2026.12.23-pwa5)
  * Regla de privacidad clínica estricta:
  *   - NUNCA intercepta ni cachea solicitudes POST ni tráfico RPC hacia Google Apps Script.
  *   - Solo almacena el cascarón estático (index.html, manifest, íconos, offline.html y mapas anatómicos).
  */
-const CACHE_NAME = 'eusynergy-pwa-2026.12.23-pwa4';
+const CACHE_NAME = 'eusynergy-pwa-2026.12.23-pwa5';
 const PRECACHE = [
   './',
   './index.html',

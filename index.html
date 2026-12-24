@@ -36,7 +36,7 @@
   }
 
   var API_URL = 'https://script.google.com/macros/s/AKfycbyEDVlpmOXghNZ8WCeFWhFb7IcHfrxy206El72Pjq7ICAgV3AGo4LPfUiD9fPUeuYYMtQ/exec';
-  var PWA_VER = '2026.12.23-pwa4';
+  var PWA_VER = '2026.12.23-pwa5';
   window.EUSYNERGY_PWA = { activo: true, version: PWA_VER, apiUrl: API_URL };
 
   if (window.google && window.google.script && window.google.script.run) return;
@@ -866,7 +866,7 @@ if (window.tailwind) {
     .st-b-RECEPCION, .al-aviso, .al-chip, .sa-b-otro, .sa-aviso-btn, .wa-aviso, .tb-caja.amb, #v21-rts.f2, #bloque-gesto-erv .erv-aviso-amb
   ) { background: #FFFBEB !important; color: #B45309 !important; border-color: #FDE68A !important; }
   html[data-eus-theme="light"] #contenedor-modulo :is(
-    .st-msg.error, .st-btn-toggle.desactivar, .al-msg.error, .pf-msg.error, .pf-btn-del, .sa-msg.error,
+    .st-msg.error, .st-btn-toggle.desactivar, .al-msg.error, .pf-msg.error, .pf-btn-del, .pf-btn-salir, .sa-msg.error,
     .sa-b-SUSPENDIDO, .sa-peligro, .wa-kpi-ros strong, .wa-tag-90, .wa-tag-paq-urg, .rep-caja-alerta,
     .tb-caja.rojo, .tb-banderas label, #v21-rts.f1, #bloque-gesto-erv .erv-aviso-rojo, #ing-mapa-protegido .chip-zona
   ) { background: #FEF2F2 !important; color: #BE123C !important; border-color: #FECACA !important; }
@@ -976,7 +976,7 @@ if (window.tailwind) {
         <span id="quien-rol" class="block truncate text-[11px] text-slate-400"></span>
       </div>
       <button type="button" id="btn-calibrador-equipos" style="display:none" class="btn-equipos hidden h-10 items-center gap-1.5 rounded-xl border-0 bg-slate-800/80 px-3 text-xs font-semibold text-sky-300 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95 sm:inline-flex" onclick="abrirCalibradorEquipos()" title="Calibrador de equipos clínicos" aria-label="Calibrador de equipos clínicos"><i data-lucide="sliders-horizontal" class="inline-block h-4 w-4 not-italic">⚙️</i><span class="hidden lg:inline">Equipos</span></button>
-      <button type="button" class="btn-salir hidden h-10 items-center gap-1.5 rounded-xl border-0 bg-slate-800/80 px-3 text-xs font-semibold text-slate-200 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95 sm:inline-flex" onclick="cerrarSesion()"><i data-lucide="log-out" class="inline-block h-4 w-4"></i>Salir</button>
+      <button type="button" id="btn-salir-top" class="btn-salir inline-flex h-10 items-center gap-1.5 rounded-xl border-0 bg-slate-800/80 px-2.5 text-xs font-semibold text-slate-200 ring-1 ring-inset ring-slate-700/70 transition duration-200 hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 active:scale-95 sm:px-3" onclick="cerrarSesion()" title="Cerrar sesión" aria-label="Cerrar sesión"><i data-lucide="log-out" class="inline-block h-4 w-4 not-italic">⎋</i><span class="hidden sm:inline">Salir</span></button>
     </div>
   </header>
 
@@ -1876,6 +1876,17 @@ function construirNavMovil_(permitidos) {
     bMas.appendChild(icM); bMas.appendChild(lbM);
     bMas.addEventListener('click', abrirDrawerMasEus_);
     nav.appendChild(bMas);
+  } else {
+    var bSal = document.createElement('button');
+    bSal.type = 'button'; bSal.id = 'btn-nav-salir-eus';
+    bSal.style.color = '#f87171';
+    var icS = document.createElement('span'); icS.className = 'nm-ico';
+    var liS = document.createElement('i'); liS.setAttribute('data-lucide', 'log-out'); liS.textContent = '⎋';
+    icS.appendChild(liS);
+    var lbS = document.createElement('span'); lbS.className = 'nm-lbl'; lbS.textContent = 'Salir';
+    bSal.appendChild(icS); bSal.appendChild(lbS);
+    bSal.addEventListener('click', function () { cerrarSesion(); });
+    nav.appendChild(bSal);
   }
 
   // Poblar cajón «Más» agrupado por sección
