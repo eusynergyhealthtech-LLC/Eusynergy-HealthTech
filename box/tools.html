@@ -1,0 +1,1386 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>EuSynergy Tools — VBT · %1RM · Timers · Tempo</title>
+  <style>
+    :root {
+      --primary: #0F172A;
+      --petrol: #0E7490;
+      --accent: #00A896;
+      --cyan: #0284C7;
+      --ok: #16A34A;
+      --warn: #D97706;
+      --danger: #DC2626;
+      --bg: #F1F5F9;
+      --card: #FFFFFF;
+      --text: #0F172A;
+      --muted: #64748B;
+      --border: #CBD5E1;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+      font-size: 15px; line-height: 1.4;
+      padding-bottom: calc(74px + var(--safe-bottom));
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: var(--primary); color: #fff;
+      padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      box-shadow: 0 2px 10px rgba(15,23,42,0.2);
+    }
+    .brand { font-weight: 800; font-size: 16px; letter-spacing: 0.2px; }
+    .sub { font-size: 11px; color: #94A3B8; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(15,23,42,0.05);
+    }
+    .card-title {
+      font-size: 14px; font-weight: 800; color: var(--primary); margin-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin: 8px 0 4px; }
+    input, select {
+      width: 100%; min-height: 42px; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid var(--border); font-size: 15px; background: #fff; color: var(--text);
+    }
+    .btn {
+      min-height: 42px; padding: 8px 14px; border-radius: 10px; border: 1px solid transparent;
+      font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex;
+      align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-block { width: 100%; }
+    .btn-sm { min-height: 34px; padding: 4px 10px; font-size: 12px; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-cyan { background: var(--cyan); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #fff; border-color: var(--border); color: var(--primary); }
+    .btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 800;
+    }
+    .b-ok { background: #DCFCE7; color: #166534; }
+    .b-warn { background: #FEF3C7; color: #92400E; }
+    .b-danger { background: #FEE2E2; color: #991B1B; }
+    .b-info { background: #E0F2FE; color: #075985; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+    .kpi {
+      background: #F8FAFC; border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+      text-align: center;
+    }
+    .kpi-lbl { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .kpi-val { font-size: 24px; font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .vel-meter-track { width: 100%; height: 14px; border-radius: 999px; background: #E2E8F0; overflow: hidden; margin-top: 8px; }
+    .vel-meter-fill { height: 100%; background: var(--accent); transition: width 0.2s ease; }
+    .rep-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 8px; border-bottom: 1px solid var(--border); font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .rep-row.cut { background: #FEF2F2; color: #991B1B; font-weight: 700; }
+    .rm-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .rm-table th, .rm-table td { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    .rm-table tr.vbt-zone { background: rgba(0,168,150,0.12); font-weight: 800; }
+    .big-digits {
+      font-size: 64px; font-weight: 900; text-align: center; letter-spacing: -1px;
+      font-variant-numeric: tabular-nums; color: var(--primary); margin: 12px 0;
+    }
+    .tempo-phase {
+      text-align: center; padding: 18px 12px; border-radius: 14px;
+      background: var(--primary); color: #fff; margin: 10px 0;
+    }
+    .tempo-phase-name { font-size: 15px; font-weight: 800; color: #5EEAD4; letter-spacing: 0.6px; text-transform: uppercase; }
+    .tempo-phase-sec { font-size: 56px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .small { font-size: 12px; }
+    .muted { color: var(--muted); }
+    .hidden { display: none !important; }
+    .bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+      background: #fff; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      padding-bottom: var(--safe-bottom);
+    }
+    .nav-btn {
+      border: 0; background: transparent; padding: 8px 4px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 11px; font-weight: 700; color: var(--muted);
+    }
+    .nav-btn.active { color: var(--accent); }
+    .nav-ico { font-size: 18px; }
+    .toast {
+      position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 90;
+      background: var(--primary); color: #fff; padding: 10px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 700; box-shadow: 0 4px 16px rgba(0,0,0,0.22); max-width: 92vw;
+    }
+  </style>
+
+
+<meta name="theme-color" content="#0F172A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="EuSynergy Box">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<script>
+/* EUSYNERGY BOX · PUENTE PWA DESACOPLADO (2026.12.26-box-pwa1) — Fetch-RPC POST text/plain contra GAS /exec */
+(function () {
+  var API_URL = 'https://script.google.com/macros/s/AKfycbzSFjgl1mUxmN7MXZ41bZ49BOYmA_MOHsGcmZ9hJn2frO1l8p8BJD57D50220a-CVatiQ/exec';
+  var PWA_VER = '2026.12.26-box-pwa1';
+  window.EUSYNERGY_BOX_PWA = { activo: true, version: PWA_VER, apiUrl: API_URL };
+
+  if (window.google && window.google.script && window.google.script.run) return;
+
+  function ejecutarBoxApi_(reqObj, ok, fail, userObj) {
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 60000) : null;
+    var opts = {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(reqObj || {}),
+      redirect: 'follow',
+      credentials: 'omit'
+    };
+    if (ctrl) opts.signal = ctrl.signal;
+
+    fetch(API_URL, opts)
+      .then(function (resp) {
+        if (timer) clearTimeout(timer);
+        return resp.text().then(function (txt) {
+          if (!resp.ok) throw new Error('Servidor HTTP ' + resp.status + '. Reintenta en unos segundos.');
+          var data = null;
+          try { data = JSON.parse(txt); } catch (eP) {
+            throw new Error('Respuesta inesperada del servidor. Verifica tu conexión.');
+          }
+          return data;
+        });
+      })
+      .then(function (data) {
+        if (typeof ok === 'function') ok(data, userObj);
+      })
+      .catch(function (err) {
+        if (timer) clearTimeout(timer);
+        var msg = (err && err.name === 'AbortError')
+          ? 'Tiempo agotado al conectar con el servidor.'
+          : ((typeof navigator !== 'undefined' && navigator.onLine === false)
+              ? 'Sin conexión a internet.'
+              : ((err && err.message) ? err.message : 'Error de red al conectar con el servidor.'));
+        if (typeof fail === 'function') fail(new Error(msg), userObj);
+      });
+  }
+
+  function crearRunner_(st) {
+    var s = st || { ok: null, fail: null, userObj: undefined };
+    return {
+      withSuccessHandler: function (fn) { return crearRunner_({ ok: fn, fail: s.fail, userObj: s.userObj }); },
+      withFailureHandler: function (fn) { return crearRunner_({ ok: s.ok, fail: fn, userObj: s.userObj }); },
+      withUserObject: function (obj) { return crearRunner_({ ok: s.ok, fail: s.fail, userObj: obj }); },
+      boxApi: function (reqObj) { ejecutarBoxApi_(reqObj, s.ok, s.fail, s.userObj); }
+    };
+  }
+
+  window.google = window.google || {};
+  window.google.script = window.google.script || {};
+  window.google.script.run = crearRunner_();
+})();
+</script>
+
+</head>
+<body data-bootstrap='{}'>
+  <header class="topbar">
+    <div>
+      <div class="brand">EuSynergy Tools</div>
+      <div id="toolsSubBar" class="sub">Paquete Transversal 100 % Cliente · VBT · %1RM · Tempo</div>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <span id="toolsLinkedBadge" class="badge b-ok hidden">Vinculado</span>
+      <button id="btnToolsQueue" type="button" class="btn btn-sm btn-outline hidden" onclick="sincronizarColaTools()">Cola (0)</button>
+      <span class="badge b-info">kg</span>
+    </div>
+  </header>
+
+  <div id="toolsToast" class="toast hidden"></div>
+
+  <main class="wrap">
+    <!-- ==================== TAB 1: ENCODER VBT ==================== -->
+    <section id="secVbt">
+      <div class="card">
+        <div class="card-title">
+          <span>Encoder VBT (BLE / Serial / Manual)</span>
+          <span id="vbtConnBadge" class="badge b-info">MODO MANUAL</span>
+        </div>
+        <div class="row-3">
+          <button type="button" class="btn btn-cyan btn-sm" onclick="conectarEncoderBLE()">Bluetooth BLE</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="conectarEncoderSerial()">USB Serial</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="desconectarEncoder()">Desconectar</button>
+        </div>
+
+        <label for="vbtEjercicio">Ejercicio</label>
+        <input id="vbtEjercicio" type="text" value="Trap Bar Deadlift" />
+
+        <div class="row-3">
+          <div><label for="vbtCargaKg">Carga (kg)</label><input id="vbtCargaKg" type="number" step="0.5" min="1" value="60" onchange="recalcularVbtUI()" /></div>
+          <div>
+            <label for="vbtCorteVl">Corte VL %</label>
+            <select id="vbtCorteVl" onchange="recalcularVbtUI()">
+              <option value="10">10 % (Alta potencia)</option>
+              <option value="15" selected>15 % (Estándar Béisbol)</option>
+              <option value="20">20 % (Fuerza)</option>
+            </select>
+          </div>
+          <div><label for="vbtAtletaId">Atleta ID (opc.)</label><input id="vbtAtletaId" type="text" placeholder="ATL-..." /></div>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
+          <div>
+            <label for="vbtManualVel" style="margin-top:0;">Velocidad media (m/s)</label>
+            <input id="vbtManualVel" type="number" step="0.01" min="0.1" max="3.0" value="0.88" />
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:6px;">
+            <button type="button" class="btn btn-accent btn-block" onclick="agregarRepManualVbt()">+ Rep</button>
+            <button type="button" class="btn btn-outline" onclick="simularRepVbt()" title="Simular caída de velocidad">Sim</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-lbl">Vel. Media Serie</div><div id="vbtKpiVel" class="kpi-val">0.00 m/s</div></div>
+          <div class="kpi"><div class="kpi-lbl">Pérdida VL %</div><div id="vbtKpiVl" class="kpi-val">0.0 %</div></div>
+          <div class="kpi"><div class="kpi-lbl">Potencia Media</div><div id="vbtKpiPot" class="kpi-val">0 W</div></div>
+          <div class="kpi"><div class="kpi-lbl">Mejor Rep</div><div id="vbtKpiBest" class="kpi-val">0.00 m/s</div></div>
+        </div>
+
+        <div id="vbtZonaBox" class="small muted">Zona: esperando repeticiones...</div>
+        <div class="vel-meter-track"><div id="vbtMeterFill" class="vel-meter-fill" style="width:0%;"></div></div>
+        <div id="vbtCorteBanner" class="badge b-danger hidden" style="margin-top:8px;width:100%;text-align:center;padding:8px;">
+          CORTAR SERIE: pérdida de velocidad alcanzó el umbral configurado
+        </div>
+
+        <div id="vbtRepsList" style="margin-top:10px;"></div>
+
+        <div class="row" style="margin-top:10px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="agregarSerieALvp()">+ Sumar al Perfil LVP</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="limpiarSerieVbt()">Reiniciar Serie</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Perfil Carga-Velocidad (LVP) y Envío</span>
+          <span id="vbtLvpCount" class="badge b-info">0 cargas</span>
+        </div>
+        <div id="vbtLvpResult" class="small muted">Registra al menos 2 cargas distintas (kg) para estimar e1RM VBT y R².</div>
+        <div class="row" style="margin-top:10px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="enviarVbtAPresc()">Enviar a Prescripción / Scores</button>
+          <button type="button" class="btn btn-accent btn-sm" onclick="enviarVbtAEvaluacion()">Exportar a Evaluación VBT</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: CALCULADORA %1RM / 5RM EPLEY ==================== -->
+    <section id="secRm" class="hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>Calculadora %1RM / 5RM Epley (×1,17)</span>
+          <span class="badge b-ok">Zona VBT 50–60 %</span>
+        </div>
+        <div class="row-3">
+          <div><label for="rmPeso">Peso</label><input id="rmPeso" type="number" step="0.5" min="1" value="100" oninput="recalcularRmUI()" /></div>
+          <div>
+            <label for="rmUnidad">Unidad</label>
+            <select id="rmUnidad" onchange="recalcularRmUI()">
+              <option value="KG" selected>KG</option>
+              <option value="LB">LB → KG</option>
+            </select>
+          </div>
+          <div><label for="rmReps">Reps (5RM = ×1,17)</label><input id="rmReps" type="number" min="1" max="20" value="5" oninput="recalcularRmUI()" /></div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-lbl">e1RM Epley (kg)</div><div id="rmKpi1rm" class="kpi-val">117 kg</div></div>
+          <div class="kpi"><div class="kpi-lbl">Zona VBT 50–60 %</div><div id="rmKpiVbt" class="kpi-val" style="font-size:18px;color:var(--accent);">58.5–70.2 kg</div></div>
+        </div>
+
+        <table class="rm-table">
+          <thead><tr><th>% 1RM</th><th>Peso (kg)</th><th>Peso (lb)</th><th>Discos / lado (barra 20 kg)</th></tr></thead>
+          <tbody id="rmTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: TIMERS DE PRECISIÓN ==================== -->
+    <section id="secTimers" class="hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>Cronómetro / Intervalos (performance.now)</span>
+          <span id="tmStatusBadge" class="badge b-info">LISTO</span>
+        </div>
+        <div class="row" style="margin-bottom:8px;">
+          <button type="button" id="tmBtn1" class="btn btn-outline btn-sm active" onclick="setToolsTimerMode('FOR_TIME')">For Time (12m)</button>
+          <button type="button" id="tmBtn2" class="btn btn-outline btn-sm" onclick="setToolsTimerMode('AMRAP')">AMRAP (15m)</button>
+          <button type="button" id="tmBtn3" class="btn btn-outline btn-sm" onclick="setToolsTimerMode('EMOM')">EMOM (10m)</button>
+          <button type="button" id="tmBtn4" class="btn btn-outline btn-sm" onclick="setToolsTimerMode('TABATA')">Tabata (8×20/10)</button>
+          <button type="button" id="tmBtn5" class="btn btn-outline btn-sm" style="grid-column:1 / -1;" onclick="setToolsTimerMode('DESCANSO_90')">Descanso Serie (90 s)</button>
+        </div>
+        <div id="tmDigits" class="big-digits">00:00</div>
+        <div id="tmSub" class="small muted" style="text-align:center;margin-bottom:12px;">Audio Web Audio API sin latencia de servidor</div>
+        <div class="row">
+          <button id="tmPlayBtn" type="button" class="btn btn-accent" onclick="toggleToolsTimer()">▶ Iniciar</button>
+          <button type="button" class="btn btn-outline" onclick="resetToolsTimer()">↺ Reiniciar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: METRÓNOMO TEMPO ==================== -->
+    <section id="secTempo" class="hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>Metrónomo Tempo (Excéntrico / Concéntrico)</span>
+          <span class="badge b-info">Bloque 3</span>
+        </div>
+        <div class="row-3" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="aplicarPresetTempo('3-1-X-0')">3-1-X-0</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="aplicarPresetTempo('4-0-1-0')">4-0-1-0</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="aplicarPresetTempo('3-2-1-0')">3-2-1-0</button>
+        </div>
+        <div class="row">
+          <div><label for="tempoInput">Tempo (Exc-Pausa-Con-Top)</label><input id="tempoInput" type="text" value="3-1-X-0" /></div>
+          <div><label for="tempoRepsTarget">Reps objetivo</label><input id="tempoRepsTarget" type="number" min="1" max="30" value="6" /></div>
+        </div>
+        <div class="tempo-phase">
+          <div id="tpPhaseName" class="tempo-phase-name">LISTO · 3-1-X-0</div>
+          <div id="tpPhaseSec" class="tempo-phase-sec">—</div>
+          <div id="tpRepCount" class="small" style="color:#CBD5E1;">Rep 0 / 6</div>
+        </div>
+        <div class="row">
+          <button id="tpStartBtn" type="button" class="btn btn-accent" onclick="toggleTempoMetronome()">▶ Iniciar Tempo</button>
+          <button type="button" class="btn btn-outline" onclick="stopTempoMetronome()">■ Detener</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button type="button" class="nav-btn active" data-t="VBT" onclick="switchToolsTab('VBT')"><span class="nav-ico">⚡</span><span>VBT</span></button>
+    <button type="button" class="nav-btn" data-t="RM" onclick="switchToolsTab('RM')"><span class="nav-ico">🏋️</span><span>%1RM</span></button>
+    <button type="button" class="nav-btn" data-t="TIMERS" onclick="switchToolsTab('TIMERS')"><span class="nav-ico">⏱</span><span>Timers</span></button>
+    <button type="button" class="nav-btn" data-t="TEMPO" onclick="switchToolsTab('TEMPO')"><span class="nav-ico">🎵</span><span>Tempo</span></button>
+  </nav>
+
+  <script>
+/**
+ * ============================================================================
+ * EuSynergy Tools — Motor Puro Cliente (VBT, %1RM Epley, Tempo y Timers)
+ * Archivo: tools_core.js
+ * Propósito:
+ *   - Paquete transversal 100 % cliente (sin dependencias externas, offline-first)
+ *     reutilizable en EuSynergy HealthTech (clínica), EuSynergy Box Macro y
+ *     Academias de Béisbol (ADR-009 / ESTANDAR_PROGRAMAS_BEISBOL.md v2.0).
+ *   - Normalización estricta de cargas y masas en kilogramos (kg).
+ * ============================================================================
+ */
+(function (root) {
+  'use strict';
+
+  const GRAVEDAD_MS2 = 9.80665;
+  const LB_A_KG = 0.45359237;
+  const EPLEY_5RM_FACTOR = 1.17;
+
+  function redondear(n, dec) {
+    const x = Number(n);
+    if (!isFinite(x)) return 0;
+    const f = Math.pow(10, dec === undefined ? 2 : dec);
+    return Math.round((x + Number.EPSILON) * f) / f;
+  }
+
+  function convertirAKg(valor, unidad) {
+    const v = Number(valor || 0);
+    if (!isFinite(v) || v <= 0) return 0;
+    return String(unidad || 'KG').trim().toUpperCase() === 'LB'
+      ? redondear(v * LB_A_KG, 2)
+      : redondear(v, 2);
+  }
+
+  /* ==========================================================================
+   * 1. MOTOR ENCODER VBT (VELOCIDAD, PÉRDIDA VL %, POTENCIA W Y PERFIL LVP)
+   * ========================================================================== */
+
+  function clasificarZonaVbt(velMediaMs) {
+    const v = Number(velMediaMs || 0);
+    if (v <= 0) return { codigo: 'SIN_DATO', etiqueta: 'Sin lectura', color: '#64748B' };
+    if (v > 1.05) return { codigo: 'BALISTICA_VELOCIDAD', etiqueta: 'Velocidad / Balística (>1.05 m/s)', color: '#0284C7' };
+    if (v >= 0.75) return { codigo: 'POTENCIA_VBT_50_60', etiqueta: 'Potencia VBT 50–60 % RM (0.75–1.05 m/s)', color: '#00A896' };
+    if (v >= 0.55) return { codigo: 'FUERZA_VELOCIDAD', etiqueta: 'Fuerza-Velocidad (0.55–0.75 m/s)', color: '#F59E0B' };
+    return { codigo: 'FUERZA_MAXIMA', etiqueta: 'Fuerza Máxima (<0.55 m/s)', color: '#DC2626' };
+  }
+
+  /**
+   * Parsea una trama cruda proveniente de encoder BLE / Web Serial (JSON o CSV).
+   * Formatos aceptados:
+   *   - JSON: {"v":0.84,"vp":1.12,"rom":0.52} o {"vel_media_ms":0.84}
+   *   - CSV/texto: "0.84" o "V:0.84,VP:1.10" o "0.84,1.10,0.50"
+   */
+  function parsearTramaEncoder(raw) {
+    const txt = String(raw || '').trim();
+    if (!txt) return null;
+    if (txt.charAt(0) === '{') {
+      try {
+        const obj = JSON.parse(txt);
+        const vm = Number(obj.vel_media_ms !== undefined ? obj.vel_media_ms : (obj.v !== undefined ? obj.v : obj.velocity));
+        if (!isFinite(vm) || vm <= 0) return null;
+        const vp = Number(obj.vel_pico_ms !== undefined ? obj.vel_pico_ms : (obj.vp !== undefined ? obj.vp : vm * 1.28));
+        const rom = Number(obj.rom_m !== undefined ? obj.rom_m : (obj.rom !== undefined ? obj.rom : 0));
+        return { vel_media_ms: redondear(vm, 3), vel_pico_ms: redondear(vp, 3), rom_m: rom > 0 ? redondear(rom, 2) : null };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    const kvMatch = txt.match(/V(?:EL)?\s*[:=]\s*([0-9]+(?:\.[0-9]+)?)/i);
+    if (kvMatch) {
+      const vm = Number(kvMatch[1]);
+      if (!isFinite(vm) || vm <= 0) return null;
+      const vpMatch = txt.match(/VP\s*[:=]\s*([0-9]+(?:\.[0-9]+)?)/i);
+      const vp = vpMatch ? Number(vpMatch[1]) : vm * 1.28;
+      return { vel_media_ms: redondear(vm, 3), vel_pico_ms: redondear(vp, 3), rom_m: null };
+    }
+
+    const parts = txt.split(/[;,\s]+/).map(Number).filter(function (n) { return isFinite(n) && n > 0; });
+    if (parts.length === 0) return null;
+    return {
+      vel_media_ms: redondear(parts[0], 3),
+      vel_pico_ms: redondear(parts[1] || parts[0] * 1.28, 3),
+      rom_m: parts[2] ? redondear(parts[2], 2) : null
+    };
+  }
+
+  /**
+   * Evalúa una serie completa de repeticiones VBT en kg con corte automático por VL %.
+   * @param {Object} cfg { ejercicio, carga_kg, umbral_vl_pct=15, reps: [{ vel_media_ms, vel_pico_ms?, rom_m? }] }
+   */
+  function evaluarSerieVbt(cfg) {
+    const c = cfg || {};
+    const cargaKg = convertirAKg(c.carga_kg, c.unidad || 'KG');
+    const umbralVl = Math.max(5, Math.min(40, Number(c.umbral_vl_pct || 15)));
+    const rawReps = Array.isArray(c.reps) ? c.reps : [];
+
+    let mejorVel = 0;
+    let sumaVel = 0;
+    let sumaPot = 0;
+    let corteAlcanzado = false;
+    let repCorte = null;
+
+    const repsOut = rawReps.map(function (r, idx) {
+      const vm = redondear(Number(r.vel_media_ms || r.v || 0), 3);
+      const vp = redondear(Number(r.vel_pico_ms || r.vp || (vm * 1.28)), 3);
+      if (vm > mejorVel) mejorVel = vm;
+      const vlPct = mejorVel > 0 ? redondear(Math.max(0, ((mejorVel - vm) / mejorVel) * 100), 1) : 0;
+      const potenciaW = redondear(cargaKg * GRAVEDAD_MS2 * vm, 1);
+      const superaCorte = vlPct >= umbralVl;
+      if (superaCorte && !corteAlcanzado) {
+        corteAlcanzado = true;
+        repCorte = idx + 1;
+      }
+      sumaVel += vm;
+      sumaPot += potenciaW;
+
+      return {
+        rep: idx + 1,
+        vel_media_ms: vm,
+        vel_pico_ms: vp,
+        perdida_vel_pct: vlPct,
+        potencia_watts: potenciaW,
+        alerta_corte_vl: superaCorte
+      };
+    });
+
+    const n = repsOut.length;
+    const velMediaSerie = n > 0 ? redondear(sumaVel / n, 3) : 0;
+    const velUltima = n > 0 ? repsOut[n - 1].vel_media_ms : 0;
+    const vlSeriePct = (mejorVel > 0 && n > 0)
+      ? redondear(Math.max(0, ((mejorVel - velUltima) / mejorVel) * 100), 1)
+      : 0;
+    const potMediaW = n > 0 ? redondear(sumaPot / n, 1) : 0;
+    const zona = clasificarZonaVbt(mejorVel || velMediaSerie);
+
+    return {
+      ejercicio: String(c.ejercicio || 'Ejercicio VBT').trim(),
+      carga_kg: cargaKg,
+      umbral_vl_pct: umbralVl,
+      total_reps: n,
+      vel_mejor_rep_ms: redondear(mejorVel, 3),
+      vel_media_ms: velMediaSerie,
+      vel_ultima_rep_ms: velUltima,
+      perdida_vel_pct: vlSeriePct,
+      potencia_watts: potMediaW,
+      zona_vbt: zona,
+      corte_vl_alcanzado: corteAlcanzado,
+      rep_corte_vl: repCorte,
+      reps: repsOut
+    };
+  }
+
+  /**
+   * Regresión lineal Carga-Velocidad (LVP) desde >= 2 cargas distintas (kg, m/s).
+   * Estima e1RM a la velocidad umbral mínima (MVT por defecto 0.30 m/s).
+   */
+  function calcularPerfilCargaVelocidad(puntos, mvtMs) {
+    const pts = (Array.isArray(puntos) ? puntos : [])
+      .map(function (p) { return { x: Number(p.carga_kg), y: Number(p.vel_media_ms) }; })
+      .filter(function (p) { return isFinite(p.x) && p.x > 0 && isFinite(p.y) && p.y > 0; });
+
+    const mvt = Math.max(0.15, Math.min(0.6, Number(mvtMs || 0.30)));
+    if (pts.length < 2) {
+      return { valido: false, motivo: 'Se requieren al menos 2 cargas diferentes en kg.', puntos: pts.length };
+    }
+
+    const n = pts.length;
+    let sx = 0, sy = 0, sxy = 0, sxx = 0, syy = 0;
+    pts.forEach(function (p) {
+      sx += p.x; sy += p.y; sxy += p.x * p.y; sxx += p.x * p.x; syy += p.y * p.y;
+    });
+
+    const denom = (n * sxx) - (sx * sx);
+    if (Math.abs(denom) < 1e-9) {
+      return { valido: false, motivo: 'Las cargas deben ser distintas para calcular pendiente LVP.', puntos: n };
+    }
+
+    const pendiente = ((n * sxy) - (sx * sy)) / denom;
+    const intercepto = (sy - pendiente * sx) / n;
+    if (pendiente >= -1e-4) {
+      return { valido: false, motivo: 'La velocidad debe descender al aumentar la carga.', puntos: n };
+    }
+
+    const e1rmKg = redondear((mvt - intercepto) / pendiente, 1);
+    const numR = (n * sxy) - (sx * sy);
+    const denR = Math.sqrt(Math.max(0, denom * ((n * syy) - (sy * sy))));
+    const r2 = denR > 0 ? redondear(Math.pow(numR / denR, 2), 3) : 0;
+
+    return {
+      valido: e1rmKg > 0,
+      puntos: n,
+      mvt_ms: mvt,
+      pendiente: redondear(pendiente, 5),
+      intercepto_v0_ms: redondear(intercepto, 3),
+      r2: r2,
+      e1rm_vbt_kg: e1rmKg,
+      zona_50_60_kg: redondear(e1rmKg * 0.5, 1) + '-' + redondear(e1rmKg * 0.6, 1) + ' kg'
+    };
+  }
+
+  /* ==========================================================================
+   * 2. CALCULADORA %1RM / 5RM EPLEY (×1.17) Y CARGADOR DE DISCOS OLÍMPICOS
+   * ========================================================================== */
+
+  function calcularTablaRM(pesoRaw, repsRaw, unidadRaw) {
+    const pesoKg = convertirAKg(pesoRaw, unidadRaw || 'KG');
+    const reps = Math.max(1, Math.min(20, Math.round(Number(repsRaw || 5))));
+    if (pesoKg <= 0) {
+      return { valido: false, error: 'Ingresa un peso positivo.' };
+    }
+
+    // Estándar EuSynergy Béisbol v2.0: 5RM usa factor exacto 1.17; general usa Epley (1 + reps/30)
+    const e1rmEpley = reps === 1 ? pesoKg
+      : (reps === 5 ? redondear(pesoKg * EPLEY_5RM_FACTOR, 2) : redondear(pesoKg * (1 + reps / 30), 2));
+    const e1rmBrzycki = reps === 1 ? pesoKg
+      : (reps < 37 ? redondear(pesoKg * (36 / (37 - reps)), 2) : e1rmEpley);
+
+    const pcts = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
+    const tabla = pcts.map(function (pct) {
+      const kg = redondear(e1rmEpley * (pct / 100), 1);
+      return {
+        pct: pct,
+        kg: kg,
+        lb: redondear(kg / LB_A_KG, 1),
+        es_zona_vbt_beisbol: pct >= 50 && pct <= 60
+      };
+    });
+
+    return {
+      valido: true,
+      peso_entrada_kg: pesoKg,
+      reps_entrada: reps,
+      formula_principal: reps === 5 ? 'EPLEY_5RM_1_17' : 'EPLEY_GENERAL',
+      e1rm_kg: e1rmEpley,
+      e1rm_lb: redondear(e1rmEpley / LB_A_KG, 1),
+      e1rm_brzycki_kg: e1rmBrzycki,
+      zona_vbt_50_kg: redondear(e1rmEpley * 0.5, 1),
+      zona_vbt_60_kg: redondear(e1rmEpley * 0.6, 1),
+      zona_vbt_display: redondear(e1rmEpley * 0.5, 1) + ' – ' + redondear(e1rmEpley * 0.6, 1) + ' kg',
+      tabla: tabla
+    };
+  }
+
+  function calcularDiscosPorLado(objetivoKg, barraKg) {
+    const obj = Number(objetivoKg || 0);
+    const bar = Number(barraKg !== undefined ? barraKg : 20);
+    if (!isFinite(obj) || obj <= bar) {
+      return { barra_kg: bar, total_real_kg: bar, por_lado: [], restante_kg: 0 };
+    }
+    const discos = [25, 20, 15, 10, 5, 2.5, 1.25];
+    let restanteLado = (obj - bar) / 2;
+    const porLado = [];
+
+    discos.forEach(function (d) {
+      const cant = Math.floor((restanteLado + 1e-6) / d);
+      if (cant > 0) {
+        porLado.push({ disco_kg: d, cantidad: cant });
+        restanteLado = redondear(restanteLado - cant * d, 3);
+      }
+    });
+
+    const cargaLado = porLado.reduce(function (acc, it) { return acc + it.disco_kg * it.cantidad; }, 0);
+    return {
+      barra_kg: bar,
+      total_real_kg: redondear(bar + cargaLado * 2, 2),
+      por_lado: porLado,
+      restante_kg: redondear(restanteLado * 2, 2)
+    };
+  }
+
+  /* ==========================================================================
+   * 3. PARSER DE METRÓNOMO TEMPO (EJ. 3-1-X-0 / 4-0-1-0 PARA BLOQUE 3)
+   * ========================================================================== */
+
+  function parsearTempo(tempoStr) {
+    const clean = String(tempoStr || '3-1-X-0').trim().toUpperCase();
+    const parts = clean.split(/[-:\s]+/).filter(Boolean);
+    if (parts.length !== 4) {
+      throw new Error('TEMPO_400: Formato de tempo inválido (usa 4 fases ej. 3-1-X-0).');
+    }
+
+    const parseFase = function (tok, esConcentrica) {
+      if (tok === 'X') return { seg: 1, explosiva: true, etiqueta: 'X (Explosiva)' };
+      const n = Math.round(Number(tok));
+      if (!isFinite(n) || n < 0 || n > 15) {
+        throw new Error('TEMPO_400: Valor de fase fuera de rango (0-15 o X): ' + tok);
+      }
+      return { seg: n, explosiva: false, etiqueta: n + 's' };
+    };
+
+    const exc = parseFase(parts[0], false);
+    const pInf = parseFase(parts[1], false);
+    const con = parseFase(parts[2], true);
+    const pSup = parseFase(parts[3], false);
+
+    const fasesActivas = [
+      { clave: 'EXCENTRICA', nombre: 'Baja / Excéntrica', seg: exc.seg, explosiva: exc.explosiva, freqHz: 520 },
+      { clave: 'PAUSA_INF', nombre: 'Pausa abajo', seg: pInf.seg, explosiva: false, freqHz: 680 },
+      { clave: 'CONCENTRICA', nombre: con.explosiva ? 'Sube EXPLOSIVO (X)' : 'Sube / Concéntrica', seg: con.seg, explosiva: con.explosiva, freqHz: 1040 },
+      { clave: 'PAUSA_SUP', nombre: 'Pausa arriba', seg: pSup.seg, explosiva: false, freqHz: 740 }
+    ].filter(function (f) { return f.seg > 0; });
+
+    const duracionRepSeg = fasesActivas.reduce(function (acc, f) { return acc + f.seg; }, 0);
+    return {
+      tempo: parts.join('-'),
+      duracion_rep_seg: duracionRepSeg,
+      fases: fasesActivas
+    };
+  }
+
+  const EuSynergyToolsCore = {
+    VERSION: '1.0.0-tools',
+    GRAVEDAD_MS2: GRAVEDAD_MS2,
+    LB_A_KG: LB_A_KG,
+    EPLEY_5RM_FACTOR: EPLEY_5RM_FACTOR,
+    redondear: redondear,
+    convertirAKg: convertirAKg,
+    clasificarZonaVbt: clasificarZonaVbt,
+    parsearTramaEncoder: parsearTramaEncoder,
+    evaluarSerieVbt: evaluarSerieVbt,
+    calcularPerfilCargaVelocidad: calcularPerfilCargaVelocidad,
+    calcularTablaRM: calcularTablaRM,
+    calcularDiscosPorLado: calcularDiscosPorLado,
+    parsearTempo: parsearTempo
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = EuSynergyToolsCore;
+  } else {
+    root.EuSynergyToolsCore = EuSynergyToolsCore;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+  </script>
+  <script>
+/**
+ * ============================================================================
+ * EuSynergy Tools — Puente Estándar Cross-Ecosistema y Cola Offline
+ * Archivo: tools_bridge.js
+ * Propósito:
+ *   - Contrato único de payload `eusynergy.tools.v1` para despachar mediciones
+ *     VBT y 1RM hacia:
+ *       1) EuSynergy Box (`presc:ejecutar` -> Scores_PRs append-only)
+ *       2) EuSynergy Box / HealthTech (`performance:registrar` -> vbt_perfil_json)
+ *       3) Host padre vía window.postMessage (PWA / iframe / Hub Externo)
+ *   - Cola offline idempotente en localStorage con reintento automático.
+ * ============================================================================
+ */
+(function (root) {
+  'use strict';
+
+  const CONTRACT_VERSION = 'eusynergy.tools.v1';
+  const LS_TOOLS_QUEUE_KEY = 'EUSYN_TOOLS_OFFLINE_Q_V1';
+
+  function generarTxId(prefijo) {
+    return (prefijo || 'TLS') + '-' + Date.now().toString(36).toUpperCase() + '-' +
+      Math.random().toString(36).slice(2, 6).toUpperCase();
+  }
+
+  /**
+   * Construye el payload exacto aceptado por `boxApi({ action: 'presc:ejecutar' })`
+   * en EuSynergy Box (Carril 2 append-only -> Scores_PRs).
+   */
+  function construirPayloadPrescEjecutar(serieVbt, meta) {
+    const s = serieVbt || {};
+    const m = meta || {};
+    const cargaKg = Number(s.carga_kg || m.carga_kg || 0);
+    const velMs = Number(s.vel_media_ms || 0);
+    const vlPct = Number(s.perdida_vel_pct || 0);
+    const potW = Number(s.potencia_watts || 0);
+
+    const resumenNotas = [
+      'VBT',
+      'v=' + velMs + ' m/s',
+      'vMax=' + Number(s.vel_mejor_rep_ms || velMs) + ' m/s',
+      'VL=' + vlPct + '%',
+      'P=' + potW + ' W',
+      s.corte_vl_alcanzado ? 'CORTE_VL_REP_' + s.rep_corte_vl : 'SIN_CORTE'
+    ].join(' · ');
+
+    return {
+      contract: CONTRACT_VERSION,
+      destino: 'presc:ejecutar',
+      idempotency_key: m.idempotency_key || generarTxId('VBTPR'),
+      payload: {
+        plan_presc_id: String(m.plan_presc_id || ''),
+        atleta_id: String(m.atleta_id || ''),
+        ejercicio: String(s.ejercicio || m.ejercicio || 'Ejercicio VBT').trim(),
+        tipo_registro: String(m.tipo_registro || 'POTENCIA_TEST').toUpperCase(),
+        score_valor_num: cargaKg > 0 ? cargaKg : velMs,
+        score_unidad: cargaKg > 0 ? 'KG' : 'M_S',
+        peso_usado_kg: cargaKg,
+        vel_media_ms: velMs,
+        perdida_vel_pct: vlPct,
+        potencia_watts: potW,
+        rpe_sesion: m.rpe_sesion !== undefined ? Number(m.rpe_sesion) : '',
+        notas_atleta: (m.notas ? (String(m.notas).trim() + ' | ') : '') + resumenNotas
+      }
+    };
+  }
+
+  /**
+   * Construye el objeto `vbt_perfil` estándar consumible tanto por:
+   * - `Evaluaciones_Performance.vbt_perfil_json` (`EuSynergy Box` / `performance:registrar`)
+   * - `eval_erv.html` (`EuSynergy HealthTech` clínica `@41`+)
+   */
+  function construirPayloadEvaluacionVbt(serieVbt, lvp, meta) {
+    const s = serieVbt || {};
+    const m = meta || {};
+    const perfilVbt = {
+      contract: CONTRACT_VERSION,
+      capturado_en: new Date().toISOString(),
+      ejercicio: String(s.ejercicio || m.ejercicio || 'Ejercicio VBT').trim(),
+      carga_kg: Number(s.carga_kg || 0),
+      vel_media_ms: Number(s.vel_media_ms || 0),
+      vel_mejor_rep_ms: Number(s.vel_mejor_rep_ms || 0),
+      perdida_vel_pct: Number(s.perdida_vel_pct || 0),
+      potencia_watts: Number(s.potencia_watts || 0),
+      umbral_vl_pct: Number(s.umbral_vl_pct || 15),
+      corte_vl_alcanzado: Boolean(s.corte_vl_alcanzado),
+      zona_vbt: s.zona_vbt ? s.zona_vbt.codigo : 'SIN_DATO',
+      lvp: lvp && lvp.valido ? {
+        e1rm_vbt_kg: lvp.e1rm_vbt_kg,
+        v0_ms: lvp.intercepto_v0_ms,
+        r2: lvp.r2,
+        mvt_ms: lvp.mvt_ms
+      } : null
+    };
+
+    return {
+      contract: CONTRACT_VERSION,
+      destino: 'performance:registrar',
+      idempotency_key: m.idempotency_key || generarTxId('VBTEV'),
+      payload: {
+        atleta_id: String(m.atleta_id || ''),
+        tipo_evaluacion: String(m.tipo_evaluacion || 'PRE_COMPETENCIA').toUpperCase(),
+        vbt_perfil: perfilVbt,
+        notas_rendimiento: 'Captura desde EuSynergy Tools VBT (' + perfilVbt.ejercicio + ' ' + perfilVbt.carga_kg + ' kg @ ' + perfilVbt.vel_media_ms + ' m/s)'
+      }
+    };
+  }
+
+  /* ==========================================================================
+   * COLA OFFLINE IDEMPOTENTE (INYECTABLE PARA PRUEBAS NODE V8 Y NAVEGADOR)
+   * ========================================================================== */
+
+  function crearColaOfflineTools(storageImpl) {
+    const store = storageImpl || (typeof localStorage !== 'undefined' ? localStorage : null);
+    let memFallback = '[]';
+
+    const leer = function () {
+      try {
+        const raw = store ? store.getItem(LS_TOOLS_QUEUE_KEY) : memFallback;
+        const arr = JSON.parse(raw || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    };
+
+    const escribir = function (arr) {
+      const s = JSON.stringify(arr || []);
+      if (store) store.setItem(LS_TOOLS_QUEUE_KEY, s);
+      else memFallback = s;
+    };
+
+    return {
+      listar: function () { return leer(); },
+      encolar: function (envelope) {
+        const q = leer();
+        const key = envelope && envelope.idempotency_key ? String(envelope.idempotency_key) : generarTxId('Q');
+        if (q.some(function (it) { return it.idempotency_key === key; })) {
+          return { duplicado: true, total: q.length };
+        }
+        q.push(Object.assign({}, envelope, { idempotency_key: key, encolado_en: Date.now() }));
+        escribir(q);
+        return { duplicado: false, total: q.length };
+      },
+      vaciarConTransporte: async function (enviarFn) {
+        const q = leer();
+        if (q.length === 0) return { enviados: 0, pendientes: 0 };
+        const restantes = [];
+        let enviados = 0;
+        for (let i = 0; i < q.length; i++) {
+          try {
+            await enviarFn(q[i]);
+            enviados++;
+          } catch (e) {
+            restantes.push(q[i]);
+          }
+        }
+        escribir(restantes);
+        return { enviados: enviados, pendientes: restantes.length };
+      }
+    };
+  }
+
+  /**
+   * Despacha un envelope `eusynergy.tools.v1` al host activo:
+   *   1) `google.script.run.boxApi(...)` cuando corre dentro de GAS (`?view=tools`)
+   *   2) `window.parent.postMessage(...)` cuando corre incrustado en iframe (HealthTech / PWA)
+   *   3) Encola automáticamente si no hay red o el envío falla
+   */
+  async function despacharEnvelopeTools(envelope, opts) {
+    const o = opts || {};
+    const cola = o.cola || crearColaOfflineTools(o.storage);
+
+    const enviarDirecto = function (envItem) {
+      if (typeof o.customSender === 'function') {
+        return Promise.resolve(o.customSender(envItem));
+      }
+      if (typeof google !== 'undefined' && google.script && google.script.run && o.token) {
+        return new Promise(function (resolve, reject) {
+          google.script.run
+            .withSuccessHandler(function (res) {
+              if (res && res.ok === false) reject(res);
+              else resolve(res || { ok: true });
+            })
+            .withFailureHandler(reject)
+            .boxApi({ action: envItem.destino, token: o.token, payload: envItem.payload });
+        });
+      }
+      if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+        window.parent.postMessage({
+          source: 'EUSYNERGY_TOOLS_V1',
+          envelope: envItem
+        }, o.targetOrigin || '*');
+        return Promise.resolve({ ok: true, canal: 'POST_MESSAGE' });
+      }
+      return Promise.reject(new Error('SIN_TRANSPORTE_ACTIVO'));
+    };
+
+    try {
+      const res = await enviarDirecto(envelope);
+      return { ok: true, encolado: false, respuesta: res };
+    } catch (err) {
+      const qRes = cola.encolar(envelope);
+      return {
+        ok: false,
+        encolado: true,
+        cola_total: qRes.total,
+        error: err && err.error ? err.error : (err && err.message ? err.message : String(err))
+      };
+    }
+  }
+
+  const EuSynergyToolsBridge = {
+    CONTRACT_VERSION: CONTRACT_VERSION,
+    LS_TOOLS_QUEUE_KEY: LS_TOOLS_QUEUE_KEY,
+    generarTxId: generarTxId,
+    construirPayloadPrescEjecutar: construirPayloadPrescEjecutar,
+    construirPayloadEvaluacionVbt: construirPayloadEvaluacionVbt,
+    crearColaOfflineTools: crearColaOfflineTools,
+    despacharEnvelopeTools: despacharEnvelopeTools
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = EuSynergyToolsBridge;
+  } else {
+    root.EuSynergyToolsBridge = EuSynergyToolsBridge;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+  </script>
+  <script>
+    const TOOLS_STATE = {
+      repsVbt: [],
+      lvpPuntos: [],
+      bleDevice: null,
+      serialPort: null,
+      serialReader: null,
+      cola: null,
+      timer: { mode: 'FOR_TIME', durationSec: 720, running: false, startPerf: 0, elapsedMs: 0, rafId: null, lastBeepSec: -1 },
+      tempo: { running: false, timerId: null, spec: null, phaseIdx: 0, secLeft: 0, repActual: 0, repsTarget: 6 }
+    };
+
+    function toolsBeep(freq, ms) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq || 880;
+        gain.gain.value = 0.25;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(function () { osc.stop(); ctx.close(); }, ms || 150);
+      } catch (e) {}
+    }
+
+    let _tToast = null;
+    function toolsToast(msg) {
+      const el = document.getElementById('toolsToast');
+      el.textContent = String(msg || '');
+      el.classList.remove('hidden');
+      if (_tToast) clearTimeout(_tToast);
+      _tToast = setTimeout(function () { el.classList.add('hidden'); }, 3000);
+    }
+
+    function escT(s) {
+      return String(s === undefined || s === null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function obtenerTokenSesionBox_() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('EUSYN_BOX_SESSION_V1') || 'null');
+        return saved && saved.token ? String(saved.token) : '';
+      } catch (e) { return ''; }
+    }
+
+    function switchToolsTab(tab) {
+      const map = { VBT: 'secVbt', RM: 'secRm', TIMERS: 'secTimers', TEMPO: 'secTempo' };
+      Object.keys(map).forEach(function (k) {
+        document.getElementById(map[k]).classList.toggle('hidden', k !== tab);
+      });
+      document.querySelectorAll('.bottom-nav .nav-btn').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.t === tab);
+      });
+      if (tab === 'RM') recalcularRmUI();
+    }
+
+    /* ==================== VBT: BLE / SERIAL / MANUAL ==================== */
+    async function conectarEncoderBLE() {
+      if (!navigator.bluetooth) { toolsToast('Web Bluetooth no disponible en este navegador; usa Chrome Android o modo Manual.'); return; }
+      try {
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [0x1826, '6e400001-b5a3-f393-e0a9-e50e24dcca9e']
+        });
+        TOOLS_STATE.bleDevice = device;
+        const server = await device.gatt.connect();
+        document.getElementById('vbtConnBadge').textContent = 'BLE: ' + (device.name || 'Encoder');
+        document.getElementById('vbtConnBadge').className = 'badge b-ok';
+        toolsToast('Encoder BLE conectado: ' + (device.name || 'Dispositivo'));
+        try {
+          const svc = await server.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
+          const ch = await svc.getCharacteristic('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
+          await ch.startNotifications();
+          ch.addEventListener('characteristicvaluechanged', function (ev) {
+            const txt = new TextDecoder().decode(ev.target.value);
+            procesarTramaEncoderUI_(txt);
+          });
+        } catch (e) {}
+      } catch (e) {
+        toolsToast('Conexión BLE cancelada o no compatible.');
+      }
+    }
+
+    async function conectarEncoderSerial() {
+      if (!navigator.serial) { toolsToast('Web Serial no disponible; usa Chrome/Edge de escritorio o modo Manual.'); return; }
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        TOOLS_STATE.serialPort = port;
+        document.getElementById('vbtConnBadge').textContent = 'USB SERIAL ACTIVO';
+        document.getElementById('vbtConnBadge').className = 'badge b-ok';
+        toolsToast('Puerto Serial conectado a 115200 baudios.');
+        const decoder = new TextDecoderStream();
+        port.readable.pipeTo(decoder.writable);
+        const reader = decoder.readable.getReader();
+        TOOLS_STATE.serialReader = reader;
+        let buf = '';
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buf += chunk.value;
+          const lines = buf.split(/\r?\n/);
+          buf = lines.pop() || '';
+          lines.forEach(procesarTramaEncoderUI_);
+        }
+      } catch (e) {
+        toolsToast('Puerto serial cerrado o cancelado.');
+      }
+    }
+
+    async function desconectarEncoder() {
+      try { if (TOOLS_STATE.bleDevice && TOOLS_STATE.bleDevice.gatt.connected) TOOLS_STATE.bleDevice.gatt.disconnect(); } catch (e) {}
+      try { if (TOOLS_STATE.serialReader) await TOOLS_STATE.serialReader.cancel(); } catch (e) {}
+      try { if (TOOLS_STATE.serialPort) await TOOLS_STATE.serialPort.close(); } catch (e) {}
+      TOOLS_STATE.bleDevice = null; TOOLS_STATE.serialPort = null; TOOLS_STATE.serialReader = null;
+      document.getElementById('vbtConnBadge').textContent = 'MODO MANUAL';
+      document.getElementById('vbtConnBadge').className = 'badge b-info';
+    }
+
+    function procesarTramaEncoderUI_(raw) {
+      const rep = EuSynergyToolsCore.parsearTramaEncoder(raw);
+      if (!rep) return;
+      TOOLS_STATE.repsVbt.push(rep);
+      recalcularVbtUI();
+    }
+
+    function agregarRepManualVbt() {
+      const v = Number(document.getElementById('vbtManualVel').value || 0);
+      if (!isFinite(v) || v <= 0) { toolsToast('Ingresa velocidad positiva (m/s).'); return; }
+      TOOLS_STATE.repsVbt.push({ vel_media_ms: v });
+      recalcularVbtUI();
+    }
+
+    function simularRepVbt() {
+      const base = TOOLS_STATE.repsVbt.length === 0 ? 0.92 : Math.max(0.45, TOOLS_STATE.repsVbt[TOOLS_STATE.repsVbt.length - 1].vel_media_ms - 0.05);
+      TOOLS_STATE.repsVbt.push({ vel_media_ms: EuSynergyToolsCore.redondear(base, 2) });
+      document.getElementById('vbtManualVel').value = EuSynergyToolsCore.redondear(base, 2);
+      recalcularVbtUI();
+    }
+
+    function limpiarSerieVbt() {
+      TOOLS_STATE.repsVbt = [];
+      recalcularVbtUI();
+    }
+
+    function obtenerSerieActualVbt_() {
+      return EuSynergyToolsCore.evaluarSerieVbt({
+        ejercicio: document.getElementById('vbtEjercicio').value,
+        carga_kg: Number(document.getElementById('vbtCargaKg').value || 0),
+        umbral_vl_pct: Number(document.getElementById('vbtCorteVl').value || 15),
+        reps: TOOLS_STATE.repsVbt
+      });
+    }
+
+    function recalcularVbtUI() {
+      const s = obtenerSerieActualVbt_();
+      document.getElementById('vbtKpiVel').textContent = s.vel_media_ms.toFixed(2) + ' m/s';
+      document.getElementById('vbtKpiVl').textContent = s.perdida_vel_pct.toFixed(1) + ' %';
+      document.getElementById('vbtKpiPot').textContent = Math.round(s.potencia_watts) + ' W';
+      document.getElementById('vbtKpiBest').textContent = s.vel_mejor_rep_ms.toFixed(2) + ' m/s';
+      document.getElementById('vbtZonaBox').innerHTML = 'Zona: <strong style="color:' + escT(s.zona_vbt.color) + ';">' + escT(s.zona_vbt.etiqueta) + '</strong>';
+      const pctBar = Math.min(100, Math.round((s.vel_ultima_rep_ms / 1.3) * 100));
+      document.getElementById('vbtMeterFill').style.width = pctBar + '%';
+      document.getElementById('vbtMeterFill').style.background = s.corte_vl_alcanzado ? 'var(--danger)' : s.zona_vbt.color;
+      const banner = document.getElementById('vbtCorteBanner');
+      banner.classList.toggle('hidden', !s.corte_vl_alcanzado);
+      if (s.corte_vl_alcanzado) toolsBeep(520, 300);
+      else if (s.total_reps > 0) toolsBeep(980, 90);
+
+      document.getElementById('vbtRepsList').innerHTML = s.reps.map(function (r) {
+        return '<div class="rep-row' + (r.alerta_corte_vl ? ' cut' : '') + '">' +
+          '<span>Rep ' + r.rep + '</span><span>' + r.vel_media_ms.toFixed(2) + ' m/s</span>' +
+          '<span>VL ' + r.perdida_vel_pct.toFixed(1) + '%</span><strong>' + Math.round(r.potencia_watts) + ' W</strong></div>';
+      }).join('');
+    }
+
+    function agregarSerieALvp() {
+      const s = obtenerSerieActualVbt_();
+      if (s.total_reps === 0 || s.carga_kg <= 0) { toolsToast('Captura al menos 1 rep con carga > 0 kg.'); return; }
+      TOOLS_STATE.lvpPuntos.push({ carga_kg: s.carga_kg, vel_media_ms: s.vel_mejor_rep_ms });
+      const lvp = EuSynergyToolsCore.calcularPerfilCargaVelocidad(TOOLS_STATE.lvpPuntos, 0.30);
+      document.getElementById('vbtLvpCount').textContent = TOOLS_STATE.lvpPuntos.length + ' cargas';
+      document.getElementById('vbtLvpResult').innerHTML = lvp.valido
+        ? '<strong>e1RM VBT estimado: ' + lvp.e1rm_vbt_kg + ' kg</strong> · R²=' + lvp.r2 + ' · Zona 50–60 %: ' + escT(lvp.zona_50_60_kg)
+        : escT(lvp.motivo || 'Agrega otra carga distinta en kg.');
+      toolsToast('Punto agregado al perfil LVP (' + s.carga_kg + ' kg @ ' + s.vel_mejor_rep_ms + ' m/s).');
+    }
+
+    async function enviarVbtAPresc() {
+      const s = obtenerSerieActualVbt_();
+      if (s.total_reps === 0) { toolsToast('Captura al menos 1 repetición primero.'); return; }
+      const env = EuSynergyToolsBridge.construirPayloadPrescEjecutar(s, {
+        atleta_id: document.getElementById('vbtAtletaId').value.trim()
+      });
+      const r = await EuSynergyToolsBridge.despacharEnvelopeTools(env, {
+        token: obtenerTokenSesionBox_(), cola: TOOLS_STATE.cola
+      });
+      actualizarBadgeColaTools_();
+      toolsToast(r.ok ? 'Serie VBT enviada a Scores_PRs.' : 'Sin red/host: serie guardada en cola offline (' + r.cola_total + ').');
+    }
+
+    async function enviarVbtAEvaluacion() {
+      const s = obtenerSerieActualVbt_();
+      if (s.total_reps === 0) { toolsToast('Captura al menos 1 repetición primero.'); return; }
+      const lvp = EuSynergyToolsCore.calcularPerfilCargaVelocidad(TOOLS_STATE.lvpPuntos, 0.30);
+      const env = EuSynergyToolsBridge.construirPayloadEvaluacionVbt(s, lvp, {
+        atleta_id: document.getElementById('vbtAtletaId').value.trim()
+      });
+      // Si se abrió desde Ficha 360° (window.opener), enviar también en vivo al formulario
+      let enviadoOpener = false;
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({ source: 'EUSYNERGY_TOOLS_V1', envelope: env }, window.location.origin);
+          enviadoOpener = true;
+        }
+      } catch (e) {}
+      const r = await EuSynergyToolsBridge.despacharEnvelopeTools(env, {
+        token: obtenerTokenSesionBox_(), cola: TOOLS_STATE.cola
+      });
+      actualizarBadgeColaTools_();
+      toolsToast(r.ok ? 'Perfil VBT exportado a Evaluación.' : (enviadoOpener ? 'Perfil VBT enviado a la Ficha 360° abierta.' : 'Sin red/host: perfil guardado en cola offline (' + r.cola_total + ').'));
+    }
+
+    function actualizarBadgeColaTools_() {
+      const n = TOOLS_STATE.cola ? TOOLS_STATE.cola.listar().length : 0;
+      const btn = document.getElementById('btnToolsQueue');
+      btn.textContent = 'Cola (' + n + ')';
+      btn.classList.toggle('hidden', n === 0);
+    }
+
+    async function sincronizarColaTools() {
+      if (!TOOLS_STATE.cola) return;
+      const tok = obtenerTokenSesionBox_();
+      const res = await TOOLS_STATE.cola.vaciarConTransporte(function (env) {
+        return EuSynergyToolsBridge.despacharEnvelopeTools(env, { token: tok, cola: TOOLS_STATE.cola })
+          .then(function (r) { if (!r.ok) throw new Error(r.error || 'OFFLINE'); return r; });
+      });
+      actualizarBadgeColaTools_();
+      toolsToast('Cola sincronizada: ' + res.enviados + ' enviados, ' + res.pendientes + ' pendientes.');
+    }
+
+    /* ==================== CALCULADORA %1RM / 5RM EPLEY ==================== */
+    function recalcularRmUI() {
+      const res = EuSynergyToolsCore.calcularTablaRM(
+        Number(document.getElementById('rmPeso').value || 0),
+        Number(document.getElementById('rmReps').value || 5),
+        document.getElementById('rmUnidad').value
+      );
+      if (!res.valido) return;
+      document.getElementById('rmKpi1rm').textContent = res.e1rm_kg + ' kg';
+      document.getElementById('rmKpiVbt').textContent = res.zona_vbt_display;
+      document.getElementById('rmTableBody').innerHTML = res.tabla.map(function (row) {
+        const discs = EuSynergyToolsCore.calcularDiscosPorLado(row.kg, 20);
+        const discTxt = discs.por_lado.length
+          ? discs.por_lado.map(function (d) { return d.cantidad + '×' + d.disco_kg; }).join(' + ')
+          : 'Solo barra';
+        return '<tr class="' + (row.es_zona_vbt_beisbol ? 'vbt-zone' : '') + '">' +
+          '<td>' + row.pct + '%</td><td><strong>' + row.kg + ' kg</strong></td>' +
+          '<td>' + row.lb + ' lb</td><td class="small">' + escT(discTxt) + '</td></tr>';
+      }).join('');
+    }
+
+    /* ==================== TIMERS DE PRECISIÓN ==================== */
+    function setToolsTimerMode(mode) {
+      resetToolsTimer();
+      TOOLS_STATE.timer.mode = mode;
+      const map = {
+        FOR_TIME: { sec: 720, btn: 'tmBtn1', sub: 'For Time · Cap 12 min' },
+        AMRAP: { sec: 900, btn: 'tmBtn2', sub: 'AMRAP · Cuenta regresiva 15 min' },
+        EMOM: { sec: 600, btn: 'tmBtn3', sub: 'EMOM · 10 rondas de 60 s' },
+        TABATA: { sec: 240, btn: 'tmBtn4', sub: 'Tabata · 8 × (20 s trabajo / 10 s descanso)' },
+        DESCANSO_90: { sec: 90, btn: 'tmBtn5', sub: 'Descanso entre series · 90 s' }
+      };
+      const c = map[mode] || map.FOR_TIME;
+      TOOLS_STATE.timer.durationSec = c.sec;
+      document.getElementById('tmSub').textContent = c.sub;
+      ['tmBtn1', 'tmBtn2', 'tmBtn3', 'tmBtn4', 'tmBtn5'].forEach(function (id) {
+        document.getElementById(id).classList.toggle('active', id === c.btn);
+      });
+      renderToolsTimer_(0);
+    }
+
+    function toggleToolsTimer() {
+      const t = TOOLS_STATE.timer;
+      if (t.running) {
+        t.elapsedMs += performance.now() - t.startPerf;
+        t.running = false;
+        if (t.rafId) cancelAnimationFrame(t.rafId);
+        document.getElementById('tmPlayBtn').textContent = '▶ Reanudar';
+        document.getElementById('tmStatusBadge').textContent = 'PAUSADO';
+      } else {
+        t.startPerf = performance.now();
+        t.running = true;
+        toolsBeep(1040, 200);
+        document.getElementById('tmPlayBtn').textContent = '⏸ Pausar';
+        document.getElementById('tmStatusBadge').textContent = 'EN CURSO';
+        tickToolsTimer_();
+      }
+    }
+
+    function resetToolsTimer() {
+      const t = TOOLS_STATE.timer;
+      t.running = false; t.elapsedMs = 0; t.lastBeepSec = -1;
+      if (t.rafId) cancelAnimationFrame(t.rafId);
+      document.getElementById('tmPlayBtn').textContent = '▶ Iniciar';
+      document.getElementById('tmStatusBadge').textContent = 'LISTO';
+      renderToolsTimer_(0);
+    }
+
+    function tickToolsTimer_() {
+      const t = TOOLS_STATE.timer;
+      if (!t.running) return;
+      const totalSec = Math.floor((t.elapsedMs + (performance.now() - t.startPerf)) / 1000);
+      if (totalSec >= t.durationSec) {
+        renderToolsTimer_(t.durationSec);
+        t.running = false;
+        document.getElementById('tmStatusBadge').textContent = 'FINALIZADO';
+        document.getElementById('tmPlayBtn').textContent = '▶ Iniciar';
+        toolsBeep(660, 450);
+        return;
+      }
+      if (t.mode === 'EMOM' && totalSec > 0 && totalSec % 60 === 0 && totalSec !== t.lastBeepSec) {
+        t.lastBeepSec = totalSec; toolsBeep(980, 160);
+      }
+      if (t.mode === 'TABATA' && totalSec !== t.lastBeepSec) {
+        const m30 = totalSec % 30;
+        if (m30 === 0 || m30 === 20) { t.lastBeepSec = totalSec; toolsBeep(m30 === 0 ? 1080 : 540, 150); }
+      }
+      renderToolsTimer_(totalSec);
+      t.rafId = requestAnimationFrame(tickToolsTimer_);
+    }
+
+    function renderToolsTimer_(elapsedSec) {
+      const t = TOOLS_STATE.timer;
+      let show = elapsedSec;
+      if (t.mode === 'AMRAP' || t.mode === 'DESCANSO_90') show = Math.max(0, t.durationSec - elapsedSec);
+      else if (t.mode === 'EMOM') show = (60 - (elapsedSec % 60)) % 60;
+      else if (t.mode === 'TABATA') {
+        const m30 = elapsedSec % 30;
+        show = m30 < 20 ? (20 - m30) : (30 - m30);
+      }
+      const m = Math.floor(show / 60), s = show % 60;
+      document.getElementById('tmDigits').textContent = (m < 10 ? '0' + m : m) + ':' + (s < 10 ? '0' + s : s);
+    }
+
+    /* ==================== METRÓNOMO TEMPO ==================== */
+    function aplicarPresetTempo(str) {
+      stopTempoMetronome();
+      document.getElementById('tempoInput').value = str;
+      document.getElementById('tpPhaseName').textContent = 'LISTO · ' + str;
+    }
+
+    function toggleTempoMetronome() {
+      if (TOOLS_STATE.tempo.running) { stopTempoMetronome(); return; }
+      try {
+        const spec = EuSynergyToolsCore.parsearTempo(document.getElementById('tempoInput').value);
+        const targetReps = Math.max(1, Number(document.getElementById('tempoRepsTarget').value || 6));
+        TOOLS_STATE.tempo = {
+          running: true, timerId: null, spec: spec, phaseIdx: 0,
+          secLeft: spec.fases[0].seg, repActual: 1, repsTarget: targetReps
+        };
+        document.getElementById('tpStartBtn').textContent = '⏸ Pausar';
+        renderTempoUI_(true);
+        TOOLS_STATE.tempo.timerId = setInterval(tickTempo_, 1000);
+      } catch (e) { toolsToast(e.message || 'Formato de tempo inválido.'); }
+    }
+
+    function tickTempo_() {
+      const tp = TOOLS_STATE.tempo;
+      if (!tp.running) return;
+      tp.secLeft--;
+      if (tp.secLeft <= 0) {
+        tp.phaseIdx++;
+        if (tp.phaseIdx >= tp.spec.fases.length) {
+          tp.phaseIdx = 0;
+          tp.repActual++;
+          if (tp.repActual > tp.repsTarget) {
+            stopTempoMetronome();
+            toolsBeep(1120, 420);
+            document.getElementById('tpPhaseName').textContent = 'SERIE COMPLETADA';
+            return;
+          }
+        }
+        tp.secLeft = tp.spec.fases[tp.phaseIdx].seg;
+        renderTempoUI_(true);
+      } else {
+        renderTempoUI_(false);
+      }
+    }
+
+    function renderTempoUI_(esNuevaFase) {
+      const tp = TOOLS_STATE.tempo;
+      const fase = tp.spec.fases[tp.phaseIdx];
+      document.getElementById('tpPhaseName').textContent = fase.nombre;
+      document.getElementById('tpPhaseSec').textContent = fase.explosiva ? 'X' : String(tp.secLeft);
+      document.getElementById('tpRepCount').textContent = 'Rep ' + tp.repActual + ' / ' + tp.repsTarget;
+      toolsBeep(esNuevaFase ? fase.freqHz : 440, esNuevaFase ? 160 : 70);
+    }
+
+    function stopTempoMetronome() {
+      if (TOOLS_STATE.tempo.timerId) clearInterval(TOOLS_STATE.tempo.timerId);
+      TOOLS_STATE.tempo.running = false;
+      TOOLS_STATE.tempo.timerId = null;
+      document.getElementById('tpStartBtn').textContent = '▶ Iniciar Tempo';
+    }
+
+    function leerBootstrapTools_() {
+      let aid = '', nom = '';
+      try {
+        const raw = document.body.getAttribute('data-bootstrap') || '{}';
+        if (raw && raw.indexOf('<' + '?=') === -1) {
+          const obj = JSON.parse(raw);
+          if (obj.atleta_id) aid = String(obj.atleta_id).trim();
+          if (obj.atleta_nombre) nom = String(obj.atleta_nombre).trim();
+        }
+      } catch (e) {}
+      try {
+        const qs = new URLSearchParams(window.location.search || '');
+        if (qs.get('atleta_id')) aid = qs.get('atleta_id').trim();
+        if (qs.get('atleta_nombre')) nom = qs.get('atleta_nombre').trim();
+      } catch (e) {}
+      if (aid) {
+        const el = document.getElementById('vbtAtletaId');
+        if (el) el.value = aid;
+        const bg = document.getElementById('toolsLinkedBadge');
+        if (bg) { bg.textContent = nom || aid; bg.classList.remove('hidden'); }
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', function () {
+      leerBootstrapTools_();
+      TOOLS_STATE.cola = EuSynergyToolsBridge.crearColaOfflineTools();
+      actualizarBadgeColaTools_();
+      recalcularRmUI();
+      window.addEventListener('online', sincronizarColaTools);
+    });
+  </script>
+</body>
+</html>

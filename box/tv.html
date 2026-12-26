@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EuSynergy Box — Pantalla TV 16:9</title>
+  <style>
+    :root {
+      --bg: #0B1626;
+      --panel: #132238;
+      --card: #1A2D4A;
+      --accent: #00A896;
+      --warn: #F59E0B;
+      --danger: #EF4444;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --border: rgba(255,255,255,0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+      height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .hidden { display: none !important; }
+    header {
+      padding: 12px 24px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .brand { font-size: 24px; font-weight: 900; letter-spacing: 0.4px; }
+    .clock-now { font-size: 24px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .toolbar {
+      padding: 8px 24px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(19, 34, 56, 0.72);
+    }
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: var(--text);
+      padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .pill.active { background: var(--accent); border-color: var(--accent); color: #041B19; }
+    .grid {
+      flex: 1; display: grid; grid-template-columns: 1.25fr 1.05fr 0.85fr; gap: 16px;
+      padding: 14px 24px; min-height: 0;
+    }
+    body.focus-timer .grid { grid-template-columns: 1fr; }
+    body.focus-timer #tvPanelLeft, body.focus-timer #tvPanelRight { display: none; }
+    body.focus-timer .timer-digits { font-size: 184px; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
+      padding: 16px 18px; display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+    }
+    .panel-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+      color: var(--accent); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .wod-title { font-size: 22px; font-weight: 900; margin-bottom: 8px; }
+    .wod-block { margin-bottom: 10px; font-size: 16px; line-height: 1.45; white-space: pre-wrap; }
+    .wod-label { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+    .blk-card {
+      background: var(--card); border: 1px solid var(--border); border-left: 5px solid var(--accent);
+      border-radius: 14px; padding: 12px 14px; margin-bottom: 12px;
+    }
+    .blk-PITCHERS { border-left-color: #EF4444; }
+    .blk-CATCHERS { border-left-color: #F59E0B; }
+    .blk-INFIELDERS, .blk-INFIELD { border-left-color: #38BDF8; }
+    .blk-OUTFIELDERS, .blk-OUTFIELD { border-left-color: #22C55E; }
+    .blk-DESARROLLO_U14 { border-left-color: #A855F7; }
+    .blk-TODOS { border-left-color: #00A896; }
+    .blk-ex-row {
+      display: flex; justify-content: space-between; gap: 10px; padding: 6px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 16px;
+    }
+    .blk-ex-row:last-child { border-bottom: none; }
+    .timer-box {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center;
+    }
+    .timer-mode { font-size: 17px; font-weight: 800; color: var(--warn); letter-spacing: 1px; }
+    .timer-digits {
+      font-size: 108px; font-weight: 900; line-height: 1.05; margin: 12px 0;
+      font-variant-numeric: tabular-nums; letter-spacing: -2px;
+    }
+    .timer-sub { font-size: 16px; color: var(--muted); margin-bottom: 14px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; }
+    .btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.08); color: #fff;
+      padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #041B19; }
+    .btn.active { background: #2563EB; border-color: #2563EB; }
+    .lb-list { flex: 1; overflow-y: auto; }
+    .lb-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 15px;
+    }
+    .lb-rank { width: 26px; font-weight: 900; color: var(--accent); }
+    .badge {
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      background: rgba(0,168,150,0.2); color: #5EEAD4;
+    }
+    .badge-warn { background: rgba(245,158,11,0.25); color: #FCD34D; }
+    .badge-err { background: rgba(239,68,68,0.25); color: #FCA5A5; }
+    .shortcuts { font-size: 11px; color: var(--muted); margin-top: 10px; }
+  </style>
+
+
+<meta name="theme-color" content="#0F172A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="EuSynergy Box">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<script>
+/* EUSYNERGY BOX · PUENTE PWA DESACOPLADO (2026.12.26-box-pwa1) — Fetch-RPC POST text/plain contra GAS /exec */
+(function () {
+  var API_URL = 'https://script.google.com/macros/s/AKfycbzSFjgl1mUxmN7MXZ41bZ49BOYmA_MOHsGcmZ9hJn2frO1l8p8BJD57D50220a-CVatiQ/exec';
+  var PWA_VER = '2026.12.26-box-pwa1';
+  window.EUSYNERGY_BOX_PWA = { activo: true, version: PWA_VER, apiUrl: API_URL };
+
+  if (window.google && window.google.script && window.google.script.run) return;
+
+  function ejecutarBoxApi_(reqObj, ok, fail, userObj) {
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 60000) : null;
+    var opts = {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(reqObj || {}),
+      redirect: 'follow',
+      credentials: 'omit'
+    };
+    if (ctrl) opts.signal = ctrl.signal;
+
+    fetch(API_URL, opts)
+      .then(function (resp) {
+        if (timer) clearTimeout(timer);
+        return resp.text().then(function (txt) {
+          if (!resp.ok) throw new Error('Servidor HTTP ' + resp.status + '. Reintenta en unos segundos.');
+          var data = null;
+          try { data = JSON.parse(txt); } catch (eP) {
+            throw new Error('Respuesta inesperada del servidor. Verifica tu conexión.');
+          }
+          return data;
+        });
+      })
+      .then(function (data) {
+        if (typeof ok === 'function') ok(data, userObj);
+      })
+      .catch(function (err) {
+        if (timer) clearTimeout(timer);
+        var msg = (err && err.name === 'AbortError')
+          ? 'Tiempo agotado al conectar con el servidor.'
+          : ((typeof navigator !== 'undefined' && navigator.onLine === false)
+              ? 'Sin conexión a internet.'
+              : ((err && err.message) ? err.message : 'Error de red al conectar con el servidor.'));
+        if (typeof fail === 'function') fail(new Error(msg), userObj);
+      });
+  }
+
+  function crearRunner_(st) {
+    var s = st || { ok: null, fail: null, userObj: undefined };
+    return {
+      withSuccessHandler: function (fn) { return crearRunner_({ ok: fn, fail: s.fail, userObj: s.userObj }); },
+      withFailureHandler: function (fn) { return crearRunner_({ ok: s.ok, fail: fn, userObj: s.userObj }); },
+      withUserObject: function (obj) { return crearRunner_({ ok: s.ok, fail: s.fail, userObj: obj }); },
+      boxApi: function (reqObj) { ejecutarBoxApi_(reqObj, s.ok, s.fail, s.userObj); }
+    };
+  }
+
+  window.google = window.google || {};
+  window.google.script = window.google.script || {};
+  window.google.script.run = crearRunner_();
+})();
+</script>
+
+</head>
+<body id="tvBody" data-bootstrap='{}'>
+  <header>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div id="tvTenant" class="brand">EuSynergy Box</div>
+      <span id="tvModeBadge" class="badge">TV 16:9</span>
+      <span id="tvOfflineBadge" class="badge badge-warn hidden">SIN RED · CACHÉ</span>
+    </div>
+    <div id="tvFecha" style="color:var(--muted);font-weight:700;"></div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button type="button" class="btn" onclick="toggleFocusTimer()" title="Atajo T">⏱ Foco (T)</button>
+      <button type="button" class="btn" onclick="toggleFullscreen()" title="Atajo F">⛶ Pantalla (F)</button>
+      <div id="tvClock" class="clock-now">00:00:00</div>
+    </div>
+  </header>
+
+  <!-- Barra de filtros táctiles para modo Sala de Pesas Academia Béisbol -->
+  <div id="tvAcademiaBar" class="toolbar hidden">
+    <div class="filter-pills" id="tvGrupoPills">
+      <button type="button" class="pill active" data-grp="TODOS" onclick="seleccionarGrupoTV('TODOS')">Todos</button>
+      <button type="button" class="pill" data-grp="PITCHERS" onclick="seleccionarGrupoTV('PITCHERS')">Pitchers</button>
+      <button type="button" class="pill" data-grp="CATCHERS" onclick="seleccionarGrupoTV('CATCHERS')">Catchers</button>
+      <button type="button" class="pill" data-grp="INFIELDERS" onclick="seleccionarGrupoTV('INFIELDERS')">Infielders</button>
+      <button type="button" class="pill" data-grp="OUTFIELDERS" onclick="seleccionarGrupoTV('OUTFIELDERS')">Outfielders</button>
+      <button type="button" class="pill" data-grp="DESARROLLO_U14" onclick="seleccionarGrupoTV('DESARROLLO_U14')">Desarrollo U14</button>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button type="button" id="btnAutorotar" class="pill" onclick="toggleAutorotarTV()" title="Atajo A">↻ Auto-rotar 20s (A)</button>
+      <span class="badge">Privacidad activa · Sin Rehab/Top 10</span>
+    </div>
+  </div>
+
+  <section class="grid">
+    <!-- Panel 1: WOD del Día (Box) o Bloques de Pizarra Gym por Posición (Academia) -->
+    <div class="panel" id="tvPanelLeft">
+      <div class="panel-title"><span id="tvPanel1Title">WOD del Día</span><span id="tvWodMod">FOR TIME</span></div>
+      <div id="tvWodBody" style="overflow-y:auto;flex:1;">Cargando programación...</div>
+    </div>
+
+    <!-- Panel 2: Temporizador 100 % Local (performance.now + Web Audio API 3-2-1-GO) -->
+    <div class="panel" id="tvPanelTimer">
+      <div class="panel-title"><span>Timer Local (Sin Latencia)</span><span id="tvTimerStatus">LISTO</span></div>
+      <div class="timer-box">
+        <div id="tvModeLabel" class="timer-mode">FOR TIME · CAP 12 MIN</div>
+        <div id="tvDigits" class="timer-digits">00:00</div>
+        <div id="tvRoundInfo" class="timer-sub">Atajos: Espacio (Play/Pausa) · R (Reset) · 1-5 (Modos) · T (Foco) · F (Fullscreen)</div>
+        <div class="controls" style="margin-bottom:8px;">
+          <button type="button" class="btn active" id="mBtn1" onclick="setTimerMode('FOR_TIME')">1 · For Time</button>
+          <button type="button" class="btn" id="mBtn2" onclick="setTimerMode('AMRAP')">2 · AMRAP</button>
+          <button type="button" class="btn" id="mBtn3" onclick="setTimerMode('EMOM')">3 · EMOM</button>
+          <button type="button" class="btn" id="mBtn4" onclick="setTimerMode('TABATA')">4 · Tabata</button>
+          <button type="button" class="btn" id="mBtn5" onclick="setTimerMode('REST')">5 · Descanso</button>
+        </div>
+        <div id="tvRestPresets" class="controls hidden" style="margin-bottom:8px;">
+          <button type="button" class="pill" onclick="setRestPreset(60)">1:00</button>
+          <button type="button" class="pill" onclick="setRestPreset(90)">1:30</button>
+          <button type="button" class="pill" onclick="setRestPreset(120)">2:00</button>
+          <button type="button" class="pill" onclick="setRestPreset(180)">3:00</button>
+        </div>
+        <div class="controls">
+          <button type="button" class="btn primary" id="btnPlayPause" onclick="toggleTimer()">▶ Iniciar</button>
+          <button type="button" class="btn" onclick="resetTimer()">↺ Reiniciar</button>
+        </div>
+        <div class="shortcuts">Audio Web Audio API (3-2-1-GO) · 100 % local sin cortes de red</div>
+      </div>
+    </div>
+
+    <!-- Panel 3: Leaderboard Box o Roster por Posición (Academia · excluye REHAB/INDIVIDUAL) -->
+    <div class="panel" id="tvPanelRight">
+      <div class="panel-title"><span id="tvPanel3Title">Marcas del Día</span><span id="tvLbCount">0</span></div>
+      <div id="tvLeaderboard" class="lb-list">Sin marcas registradas aún.</div>
+    </div>
+  </section>
+
+  <script>
+    const TV_STATE = {
+      key: '',
+      fecha: '',
+      grupo: 'TODOS',
+      autorotar: false,
+      autorotarTimer: null,
+      gruposRotacion: ['TODOS', 'PITCHERS', 'CATCHERS', 'INFIELDERS', 'OUTFIELDERS', 'DESARROLLO_U14'],
+      rotIdx: 0,
+      lastSnap: null
+    };
+
+    const TV_TIMER = {
+      mode: 'FOR_TIME',
+      durationSec: 720,
+      running: false,
+      startPerfMs: 0,
+      elapsedMs: 0,
+      rafId: null,
+      lastBeepSec: -1
+    };
+
+    function leerBootstrapTV_() {
+      try {
+        const raw = document.body.getAttribute('data-bootstrap') || '{}';
+        if (raw && raw.indexOf('<?') === -1) {
+          const obj = JSON.parse(raw);
+          if (obj.key) TV_STATE.key = String(obj.key);
+          if (obj.fecha) TV_STATE.fecha = String(obj.fecha);
+          if (obj.grupo) TV_STATE.grupo = String(obj.grupo).toUpperCase();
+          if (obj.autorotar) TV_STATE.autorotar = true;
+        }
+      } catch (e) {}
+      try {
+        const qs = new URLSearchParams(window.location.search || '');
+        if (qs.get('key')) TV_STATE.key = qs.get('key');
+        if (qs.get('fecha')) TV_STATE.fecha = qs.get('fecha');
+        if (qs.get('grupo')) TV_STATE.grupo = qs.get('grupo').toUpperCase();
+        if (qs.get('autorotar') === '1') TV_STATE.autorotar = true;
+      } catch (e) {}
+    }
+
+    function beep(freq, ms) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq || 880;
+        gain.gain.value = 0.25;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(function () { osc.stop(); ctx.close(); }, ms || 160);
+      } catch (e) {}
+    }
+
+    function setTimerMode(mode) {
+      resetTimer();
+      TV_TIMER.mode = mode;
+      const cfgMap = {
+        FOR_TIME: { sec: 720, lbl: 'FOR TIME · CAP 12 MIN', btn: 'mBtn1' },
+        AMRAP: { sec: 900, lbl: 'AMRAP · 15 MIN', btn: 'mBtn2' },
+        EMOM: { sec: 600, lbl: 'EMOM · 10 RONDAS', btn: 'mBtn3' },
+        TABATA: { sec: 240, lbl: 'TABATA · 8 × (20s / 10s)', btn: 'mBtn4' },
+        REST: { sec: 120, lbl: 'DESCANSO SALA PESAS · 2:00', btn: 'mBtn5' }
+      };
+      const c = cfgMap[mode] || cfgMap.FOR_TIME;
+      TV_TIMER.durationSec = c.sec;
+      document.getElementById('tvModeLabel').textContent = c.lbl;
+      ['mBtn1', 'mBtn2', 'mBtn3', 'mBtn4', 'mBtn5'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('active', id === c.btn);
+      });
+      document.getElementById('tvRestPresets').classList.toggle('hidden', mode !== 'REST');
+      renderTimerDisplay_(0);
+    }
+
+    function setRestPreset(sec) {
+      resetTimer();
+      TV_TIMER.mode = 'REST';
+      TV_TIMER.durationSec = Number(sec || 120);
+      const m = Math.floor(TV_TIMER.durationSec / 60);
+      const s = TV_TIMER.durationSec % 60;
+      document.getElementById('tvModeLabel').textContent = 'DESCANSO SALA PESAS · ' + m + ':' + (s < 10 ? '0' + s : s);
+      renderTimerDisplay_(0);
+    }
+
+    function toggleTimer() {
+      if (TV_TIMER.running) {
+        TV_TIMER.elapsedMs += performance.now() - TV_TIMER.startPerfMs;
+        TV_TIMER.running = false;
+        if (TV_TIMER.rafId) cancelAnimationFrame(TV_TIMER.rafId);
+        document.getElementById('btnPlayPause').textContent = '▶ Reanudar';
+        document.getElementById('tvTimerStatus').textContent = 'PAUSADO';
+      } else {
+        TV_TIMER.startPerfMs = performance.now();
+        TV_TIMER.running = true;
+        beep(1120, 220);
+        document.getElementById('btnPlayPause').textContent = '⏸ Pausar';
+        document.getElementById('tvTimerStatus').textContent = 'EN CURSO';
+        tickTimer_();
+      }
+    }
+
+    function resetTimer() {
+      TV_TIMER.running = false;
+      TV_TIMER.elapsedMs = 0;
+      TV_TIMER.lastBeepSec = -1;
+      if (TV_TIMER.rafId) cancelAnimationFrame(TV_TIMER.rafId);
+      document.getElementById('btnPlayPause').textContent = '▶ Iniciar';
+      document.getElementById('tvTimerStatus').textContent = 'LISTO';
+      renderTimerDisplay_(0);
+    }
+
+    function tickTimer_() {
+      if (!TV_TIMER.running) return;
+      const totalMs = TV_TIMER.elapsedMs + (performance.now() - TV_TIMER.startPerfMs);
+      const totalSec = Math.floor(totalMs / 1000);
+      const remSec = Math.max(0, TV_TIMER.durationSec - totalSec);
+
+      if (totalSec >= TV_TIMER.durationSec) {
+        renderTimerDisplay_(TV_TIMER.durationSec);
+        TV_TIMER.running = false;
+        document.getElementById('tvTimerStatus').textContent = 'TIEMPO';
+        document.getElementById('btnPlayPause').textContent = '▶ Iniciar';
+        beep(1160, 480);
+        return;
+      }
+
+      // Pitidos 3-2-1 antes de finalizar (REST / AMRAP / FOR_TIME)
+      if (remSec <= 3 && remSec >= 1 && totalSec !== TV_TIMER.lastBeepSec) {
+        TV_TIMER.lastBeepSec = totalSec;
+        beep(660, 140);
+      } else if (TV_TIMER.mode === 'EMOM' && totalSec > 0 && totalSec % 60 === 0 && totalSec !== TV_TIMER.lastBeepSec) {
+        TV_TIMER.lastBeepSec = totalSec;
+        beep(980, 180);
+      } else if (TV_TIMER.mode === 'TABATA' && totalSec !== TV_TIMER.lastBeepSec) {
+        const mod30 = totalSec % 30;
+        if (mod30 === 0 || mod30 === 20) {
+          TV_TIMER.lastBeepSec = totalSec;
+          beep(mod30 === 0 ? 1080 : 540, 160);
+        }
+      }
+
+      renderTimerDisplay_(totalSec);
+      TV_TIMER.rafId = requestAnimationFrame(tickTimer_);
+    }
+
+    function renderTimerDisplay_(elapsedSec) {
+      let showSec = elapsedSec;
+      let sub = '';
+      if (TV_TIMER.mode === 'AMRAP' || TV_TIMER.mode === 'REST') {
+        showSec = Math.max(0, TV_TIMER.durationSec - elapsedSec);
+        sub = TV_TIMER.mode === 'REST' ? 'Descanso entre series' : 'Cuenta regresiva';
+      } else if (TV_TIMER.mode === 'EMOM') {
+        const ronda = Math.min(Math.floor(elapsedSec / 60) + 1, Math.ceil(TV_TIMER.durationSec / 60));
+        showSec = 60 - (elapsedSec % 60);
+        if (showSec === 60) showSec = 0;
+        sub = 'Ronda ' + ronda + ' de ' + Math.ceil(TV_TIMER.durationSec / 60);
+      } else if (TV_TIMER.mode === 'TABATA') {
+        const r = Math.min(Math.floor(elapsedSec / 30) + 1, 8);
+        const mod30 = elapsedSec % 30;
+        const trabajando = mod30 < 20;
+        showSec = trabajando ? (20 - mod30) : (30 - mod30);
+        sub = 'Ronda ' + r + '/8 · ' + (trabajando ? 'TRABAJO' : 'DESCANSO');
+      } else {
+        sub = 'Cap ' + Math.floor(TV_TIMER.durationSec / 60) + ' min';
+      }
+      const m = Math.floor(showSec / 60);
+      const s = showSec % 60;
+      document.getElementById('tvDigits').textContent = (m < 10 ? '0' + m : m) + ':' + (s < 10 ? '0' + s : s);
+      if (sub) document.getElementById('tvRoundInfo').textContent = sub;
+    }
+
+    function toggleFocusTimer() {
+      document.body.classList.toggle('focus-timer');
+    }
+
+    function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      } catch (e) {}
+    }
+
+    function seleccionarGrupoTV(grupo) {
+      TV_STATE.grupo = String(grupo || 'TODOS').toUpperCase();
+      document.querySelectorAll('#tvGrupoPills .pill').forEach(function (p) {
+        p.classList.toggle('active', p.getAttribute('data-grp') === TV_STATE.grupo);
+      });
+      cargarSnapshotTV_();
+    }
+
+    function toggleAutorotarTV() {
+      TV_STATE.autorotar = !TV_STATE.autorotar;
+      document.getElementById('btnAutorotar').classList.toggle('active', TV_STATE.autorotar);
+      if (TV_STATE.autorotarTimer) { clearInterval(TV_STATE.autorotarTimer); TV_STATE.autorotarTimer = null; }
+      if (TV_STATE.autorotar) {
+        TV_STATE.autorotarTimer = setInterval(function () {
+          TV_STATE.rotIdx = (TV_STATE.rotIdx + 1) % TV_STATE.gruposRotacion.length;
+          seleccionarGrupoTV(TV_STATE.gruposRotacion[TV_STATE.rotIdx]);
+        }, 20000);
+      }
+    }
+
+    function actualizarReloj_() {
+      const d = new Date();
+      const pad = function (n) { return n < 10 ? '0' + n : n; };
+      document.getElementById('tvClock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+
+    function renderBloquesAcademia_(bloques) {
+      if (!bloques || !bloques.length) {
+        return '<div style="color:var(--muted);padding:12px 0;">Sin bloques publicados hoy en Pizarra Gym para este grupo.<br/>Publica desde la pestaña <strong>Radar → Pizarra Gym</strong> en la app móvil.</div>';
+      }
+      return bloques.map(function (b) {
+        const ejs = Array.isArray(b.ejercicios) ? b.ejercicios : [];
+        return '<div class="blk-card blk-' + escTv(b.grupo_posicion) + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+            '<div style="font-size:19px;font-weight:900;">' + escTv(b.nombre_programa) + '</div>' +
+            '<span class="badge">' + escTv(b.grupo_posicion) + '</span>' +
+          '</div>' +
+          ejs.map(function (ej, idx) {
+            const det = [
+              ej.series_reps || (ej.series ? (ej.series + 'x' + (ej.reps || '')) : ''),
+              ej.pct_1rm ? (ej.pct_1rm + '% 1RM') : '',
+              ej.rpe ? ('RPE ' + ej.rpe) : '',
+              ej.descanso_seg ? (ej.descanso_seg + 's') : ''
+            ].filter(Boolean).join(' · ');
+            return '<div class="blk-ex-row"><div><strong>' + (idx + 1) + '.</strong> ' + escTv(ej.nombre || ej.ejercicio || '') + '</div><span style="color:#5EEAD4;font-weight:800;">' + escTv(det) + '</span></div>';
+          }).join('') +
+        '</div>';
+      }).join('');
+    }
+
+    function cargarSnapshotTV_() {
+      if (typeof google === 'undefined' || !google.script || !google.script.run) return;
+      google.script.run
+        .withSuccessHandler(function (snap) {
+          document.getElementById('tvOfflineBadge').classList.add('hidden');
+          if (!snap || !snap.ok) {
+            if (snap && snap.codigo === 'TV_403') {
+              document.getElementById('tvWodBody').innerHTML = '<div class="badge badge-err" style="font-size:16px;padding:12px;">Acceso TV restringido (TV_403). Verifica ?key= en la URL.</div>';
+            }
+            return;
+          }
+          TV_STATE.lastSnap = snap;
+          document.getElementById('tvTenant').textContent = snap.tenant_nombre || 'EuSynergy Box';
+          document.getElementById('tvFecha').textContent = snap.fecha || '';
+          const esAcademia = snap.modo_tv === 'ACADEMIA_BEISBOL';
+          document.getElementById('tvAcademiaBar').classList.toggle('hidden', !esAcademia);
+          document.getElementById('tvModeBadge').textContent = esAcademia ? 'SALA PESAS · BÉISBOL' : 'BOX 16:9';
+
+          const wodEl = document.getElementById('tvWodBody');
+          if (esAcademia) {
+            document.getElementById('tvPanel1Title').textContent = 'Pizarra Sala de Pesas (' + escTv(snap.filtro_grupo || 'TODOS') + ')';
+            document.getElementById('tvWodMod').textContent = String(snap.bloques_totales || 0) + ' BLOQUES';
+            wodEl.innerHTML = renderBloquesAcademia_(snap.bloques || []);
+          } else if (snap.wod) {
+            document.getElementById('tvPanel1Title').textContent = 'WOD del Día';
+            document.getElementById('tvWodMod').textContent = snap.wod.modalidad_wod || 'WOD';
+            wodEl.innerHTML =
+              '<div class="wod-title">' + escTv(snap.wod.titulo_wod) + '</div>' +
+              (snap.wod.calentamiento ? '<div class="wod-block"><div class="wod-label">Calentamiento</div>' + escTv(snap.wod.calentamiento) + '</div>' : '') +
+              (snap.wod.fuerza_habilidad ? '<div class="wod-block"><div class="wod-label">Fuerza / Habilidad</div>' + escTv(snap.wod.fuerza_habilidad) + '</div>' : '') +
+              (snap.wod.metcon_rx ? '<div class="wod-block"><div class="wod-label">Rx</div>' + escTv(snap.wod.metcon_rx) + '</div>' : '') +
+              (snap.wod.metcon_scaled ? '<div class="wod-block"><div class="wod-label">Scaled</div>' + escTv(snap.wod.metcon_scaled) + '</div>' : '') +
+              (snap.wod.metcon_foundations ? '<div class="wod-block"><div class="wod-label">Foundations</div>' + escTv(snap.wod.metcon_foundations) + '</div>' : '');
+          } else {
+            wodEl.innerHTML = '<div style="color:var(--muted);">Sin WOD publicado para hoy.</div>';
+          }
+
+          if (esAcademia && snap.pizarra_gym_grupos) {
+            document.getElementById('tvPanel3Title').textContent = 'Grupos Activos (Sin Rehab)';
+            const grupos = snap.pizarra_gym_grupos;
+            const keys = ['PITCHERS', 'CATCHERS', 'INFIELD', 'OUTFIELD'];
+            let totalVis = 0;
+            const htmlGrupos = keys.map(function (gk) {
+              const items = grupos[gk] || [];
+              totalVis += items.length;
+              if (!items.length) return '';
+              return '<div style="margin-bottom:10px;"><div class="wod-label" style="color:var(--accent);margin-bottom:4px;">' + escTv(gk) + ' (' + items.length + ')</div>' +
+                items.map(function (it) {
+                  return '<div class="lb-row"><div><strong>' + escTv(it.atleta_display) + '</strong> <span class="badge">' + escTv(it.posicion) + '</span></div><span style="color:var(--muted);font-size:13px;">' + escTv(it.programa_activo) + '</span></div>';
+                }).join('') + '</div>';
+            }).join('');
+            document.getElementById('tvLbCount').textContent = String(totalVis);
+            document.getElementById('tvLeaderboard').innerHTML = htmlGrupos || '<div style="color:var(--muted);">Sin peloteros en grupos públicos (Rehab e Individual excluidos).</div>';
+          } else {
+            document.getElementById('tvPanel3Title').textContent = 'Marcas del Día';
+            const lb = snap.leaderboard || [];
+            document.getElementById('tvLbCount').textContent = String(lb.length);
+            document.getElementById('tvLeaderboard').innerHTML = lb.length
+              ? lb.map(function (it, idx) {
+                  return '<div class="lb-row"><div><span class="lb-rank">' + (idx + 1) + '.</span> ' + escTv(it.atleta_display) +
+                    ' <span class="badge">' + escTv(it.categoria) + '</span></div><strong>' + escTv(it.score_display) + (it.es_pr ? ' ★' : '') + '</strong></div>';
+                }).join('')
+              : '<div style="color:var(--muted);">Sin marcas registradas aún.</div>';
+          }
+        })
+        .withFailureHandler(function () {
+          document.getElementById('tvOfflineBadge').classList.remove('hidden');
+        })
+        .boxApi({
+          action: 'tv:snapshot',
+          payload: { key: TV_STATE.key, fecha: TV_STATE.fecha, grupo: TV_STATE.grupo === 'TODOS' ? '' : TV_STATE.grupo }
+        });
+    }
+
+    function escTv(s) {
+      return String(s === undefined || s === null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.code === 'Space') { ev.preventDefault(); toggleTimer(); }
+      else if (ev.key === 'r' || ev.key === 'R') resetTimer();
+      else if (ev.key === '1') setTimerMode('FOR_TIME');
+      else if (ev.key === '2') setTimerMode('AMRAP');
+      else if (ev.key === '3') setTimerMode('EMOM');
+      else if (ev.key === '4') setTimerMode('TABATA');
+      else if (ev.key === '5') setTimerMode('REST');
+      else if (ev.key === 't' || ev.key === 'T') toggleFocusTimer();
+      else if (ev.key === 'f' || ev.key === 'F') toggleFullscreen();
+      else if (ev.key === 'a' || ev.key === 'A') toggleAutorotarTV();
+    });
+
+    window.addEventListener('DOMContentLoaded', function () {
+      leerBootstrapTV_();
+      actualizarReloj_();
+      setInterval(actualizarReloj_, 1000);
+      if (TV_STATE.grupo && TV_STATE.grupo !== 'TODOS') {
+        document.querySelectorAll('#tvGrupoPills .pill').forEach(function (p) {
+          p.classList.toggle('active', p.getAttribute('data-grp') === TV_STATE.grupo);
+        });
+      }
+      if (TV_STATE.autorotar) {
+        TV_STATE.autorotar = false;
+        toggleAutorotarTV();
+      }
+      cargarSnapshotTV_();
+      setInterval(cargarSnapshotTV_, 30000);
+    });
+  </script>
+</body>
+</html>
