@@ -36,7 +36,7 @@
   }
 
   var API_URL = 'https://script.google.com/macros/s/AKfycbyEDVlpmOXghNZ8WCeFWhFb7IcHfrxy206El72Pjq7ICAgV3AGo4LPfUiD9fPUeuYYMtQ/exec';
-  var PWA_VER = '2026.12.23-pwa6';
+  var PWA_VER = '2026.12.28-pwa7';
   window.EUSYNERGY_PWA = { activo: true, version: PWA_VER, apiUrl: API_URL };
 
   if (window.google && window.google.script && window.google.script.run) return;
@@ -1112,6 +1112,9 @@ var CLAVE_SESION = 'sesion_clinica';
 var CLAVE_PACIENTE = 'paciente_activo_consulta';          // [v4.4] única llave del paciente en atención (la antigua 'paciente_en_atencion' solo se limpia)
 var CLAVE_PACIENTE_LEGADA = 'paciente_en_atencion';
 var CLAVE_TEMA_EUS = 'eus_theme_v1';
+var CLAVE_COLA_OFFLINE_PREFIX = 'eus_eval_offline_q_v1::';
+var OFFLINE_COLA_TTL_MS = 24 * 60 * 60 * 1000;
+var OFFLINE_COLA_MAX_ITEMS = 20;
 var GRUPOS_NAV = [
   { id: 'clinica',   titulo: 'Clínica' },
   { id: 'operacion', titulo: 'Operación y Finanzas' },
@@ -1325,6 +1328,116 @@ function $(id) { return document.getElementById(id); }
 function leerLS(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function escribirLS(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function borrarLS(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+/* [Ola 4] Cola offline segura para evaluaciones:
+ *  - Aislada estrictamente por idClinica + usuario (nunca mezcla clínicas ni terapeutas).
+ *  - Expiración automática a las 24 h (TTL 86.400.000 ms) y deduplicación por idEnvio idempotente.
+ *  - Purga total obligatoria al pulsar «Cerrar sesión» (privacidad clínica G.O. N.º 38.985). */
+function eusNormSegClave_(s) {
+  return String(s || '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '_').slice(0, 64);
+}
+function eusClaveColaOfflineActiva_(sesOpt) {
+  var s = sesOpt || sesionActual;
+  if (!s || typeof s !== 'object') return '';
+  var cli = eusNormSegClave_(s.idClinica || s.nombreComercial);
+  var usr = eusNormSegClave_(s.usuario || s.nombreStaff);
+  if (!cli || !usr) return '';
+  return CLAVE_COLA_OFFLINE_PREFIX + cli + '::' + usr;
+}
+function eusPurgarTodasColasOffline_() {
+  var borradas = 0;
+  try {
+    var claves = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf(CLAVE_COLA_OFFLINE_PREFIX) === 0) claves.push(k);
+    }
+    claves.forEach(function (k) {
+      try { localStorage.removeItem(k); borradas++; } catch (e0) {}
+    });
+  } catch (e) {}
+  return borradas;
+}
+window.EUS_OFFLINE_COLA = {
+  TTL_MS: OFFLINE_COLA_TTL_MS,
+  PREFIX: CLAVE_COLA_OFFLINE_PREFIX,
+  claveActiva: function () { return eusClaveColaOfflineActiva_(sesionActual); },
+  purgarExpirados: function (ahoraMs) {
+    var k = eusClaveColaOfflineActiva_(sesionActual);
+    if (!k) return [];
+    var now = (typeof ahoraMs === 'number' && isFinite(ahoraMs)) ? ahoraMs : Date.now();
+    var raw = leerLS(k);
+    if (!raw) return [];
+    var arr = [];
+    try { arr = JSON.parse(raw); } catch (e) { arr = []; }
+    if (!Array.isArray(arr)) arr = [];
+    var vigentes = arr.filter(function (it) {
+      if (!it || !it.idEnvio || !it.payload) return false;
+      var ts = Number(it.guardadoEnMs || 0);
+      return ts > 0 && (now - ts) <= OFFLINE_COLA_TTL_MS;
+    });
+    if (vigentes.length !== arr.length) {
+      if (vigentes.length) escribirLS(k, JSON.stringify(vigentes));
+      else borrarLS(k);
+    }
+    return vigentes;
+  },
+  listar: function (ahoraMs) {
+    return this.purgarExpirados(ahoraMs);
+  },
+  contar: function (ahoraMs) {
+    return this.purgarExpirados(ahoraMs).length;
+  },
+  encolar: function (payloadEnvio, meta, ahoraMs) {
+    var k = eusClaveColaOfflineActiva_(sesionActual);
+    if (!k || !payloadEnvio || !payloadEnvio.idEnvio) return { ok: false, motivo: 'SIN_SESION_O_ID' };
+    var now = (typeof ahoraMs === 'number' && isFinite(ahoraMs)) ? ahoraMs : Date.now();
+    var lista = this.purgarExpirados(now);
+    var limpio = {};
+    Object.keys(payloadEnvio).forEach(function (pk) {
+      if (pk === 'token' || pk === 'clave' || pk === 'password') return;
+      limpio[pk] = payloadEnvio[pk];
+    });
+    var item = {
+      idEnvio: String(payloadEnvio.idEnvio),
+      idClinica: String((sesionActual && (sesionActual.idClinica || sesionActual.nombreComercial)) || ''),
+      usuario: String((sesionActual && (sesionActual.usuario || sesionActual.nombreStaff)) || ''),
+      guardadoEnMs: now,
+      expiraEnMs: now + OFFLINE_COLA_TTL_MS,
+      payload: limpio,
+      meta: meta && typeof meta === 'object' ? meta : {}
+    };
+    var idx = -1;
+    for (var i = 0; i < lista.length; i++) {
+      if (lista[i].idEnvio === item.idEnvio) { idx = i; break; }
+    }
+    if (idx >= 0) lista[idx] = item;
+    else {
+      lista.push(item);
+      if (lista.length > OFFLINE_COLA_MAX_ITEMS) lista = lista.slice(lista.length - OFFLINE_COLA_MAX_ITEMS);
+    }
+    try {
+      escribirLS(k, JSON.stringify(lista));
+      return { ok: true, total: lista.length, item: item };
+    } catch (eQuota) {
+      return { ok: false, motivo: 'CUOTA_ALMACENAMIENTO' };
+    }
+  },
+  eliminar: function (idEnvio) {
+    var k = eusClaveColaOfflineActiva_(sesionActual);
+    if (!k) return 0;
+    var lista = this.purgarExpirados();
+    var resto = lista.filter(function (it) { return it.idEnvio !== String(idEnvio || ''); });
+    if (resto.length) escribirLS(k, JSON.stringify(resto));
+    else borrarLS(k);
+    return resto.length;
+  },
+  vaciarActiva: function () {
+    var k = eusClaveColaOfflineActiva_(sesionActual);
+    if (k) borrarLS(k);
+  },
+  purgarTodasLasColas: eusPurgarTodasColasOffline_
+};
 
 /* [diseño] Convierte únicamente los <i data-lucide="..."> pendientes dentro del nodo raíz indicado (evita re-escanear todo el DOM). */
 function refrescarIconos_(raiz) {
@@ -1771,7 +1884,7 @@ $('form-login').addEventListener('submit', function (ev) {
     if (!res || !res.autorizado) { mostrarLoginMsg((res && res.mensaje) || 'No se pudo iniciar sesión.'); $('login-clave').value = ''; return; }
     $('login-clave').value = '';
     escribirLS(CLAVE_TOKEN, res.token);
-    sesionActual = { nombreComercial: res.nombreComercial, nombreStaff: res.nombreStaff, rol: res.rol, permisos: res.permisos || {}, configEquipos: normalizarConfigEquiposUI_(res.configEquipos), esSuperAdmin: !!res.esSuperAdmin };
+    sesionActual = { idClinica: res.idClinica || '', usuario: res.usuario || u.trim(), nombreComercial: res.nombreComercial, nombreStaff: res.nombreStaff, rol: res.rol, permisos: res.permisos || {}, configEquipos: normalizarConfigEquiposUI_(res.configEquipos), esSuperAdmin: !!res.esSuperAdmin };
     escribirLS(CLAVE_SESION, JSON.stringify(sesionActual));
     entrarALaApp();
   }, function (err) {
@@ -1952,12 +2065,17 @@ function cerrarSiBackdropMasEus_(ev) {
 }
 
 function cerrarSesion(mensaje) {
-  if (typeof mensaje !== 'string' && window.__tieneCambiosSinGuardar) {
-    if (typeof window.confirm === 'function' && !window.confirm('Tienes cambios sin guardar en este módulo. ¿Deseas cerrar sesión y descartarlos?')) return;
+  var pendOffline = (window.EUS_OFFLINE_COLA && typeof window.EUS_OFFLINE_COLA.contar === 'function') ? window.EUS_OFFLINE_COLA.contar() : 0;
+  if (typeof mensaje !== 'string' && (window.__tieneCambiosSinGuardar || pendOffline > 0)) {
+    var avisoSalir = pendOffline > 0
+      ? ('Tienes ' + pendOffline + ' evaluación(es) pendiente(s) de sincronizar offline. Por privacidad clínica se purgarán de este dispositivo al cerrar sesión. ¿Deseas cerrar sesión y purgarlas?')
+      : 'Tienes cambios sin guardar en este módulo. ¿Deseas cerrar sesión y descartarlos?';
+    if (typeof window.confirm === 'function' && !window.confirm(avisoSalir)) return;
   }
   mostrarOverlaySesion_(false);
   secuenciaCarga++;
   limpiarModuloActual_();
+  eusPurgarTodasColasOffline_();
   borrarLS(CLAVE_TOKEN); borrarLS(CLAVE_SESION);
   try { sessionStorage.removeItem(CLAVE_PACIENTE); sessionStorage.removeItem(CLAVE_PACIENTE_LEGADA); } catch (e) {}
   sesionActual = null; moduloActual = '';
@@ -2140,6 +2258,7 @@ function inyectarModulo_(html, seq, necesitaChart) {
   mostrarOverlaySesion_(true);
   llamarServidor('obtenerDatosMiPerfil', [{}, token], function (p) {
     if (!p || !p.usuario) { cerrarSesion(); return; }
+    sesionActual.usuario = p.usuario; sesionActual.idClinica = p.idClinica || sesionActual.idClinica || '';
     sesionActual.nombreStaff = p.nombreStaff; sesionActual.rol = p.rol; sesionActual.nombreComercial = p.nombreComercial;
     if (p.permisos && typeof p.permisos === 'object') sesionActual.permisos = p.permisos;
     if (typeof p.esSuperAdmin === 'boolean') sesionActual.esSuperAdmin = p.esSuperAdmin;
